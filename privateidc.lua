@@ -58,7 +58,7 @@ local function unveil(bytes)
 	return table.concat(chars)
 end
 local AUTHOR_WATERMARK = unveil({74,101,115,116,72,85,66})
-local LOGO_URL = unveil({104,116,116,112,115,58,47,47,114,97,119,46,103,105,116,104,117,98,117,115,101,114,99,111,110,116,101,110,116,46,99,111,109,47,109,97,115,100,105,99,107,121,103,104,47,109,97,115,100,105,99,107,121,103,104,46,103,105,116,104,117,98,46,105,111,47,114,101,102,115,47,104,101,97,100,115,47,109,97,105,110,47,112,114,111,111,102,47,108,111,103,111,115,97,121,97,46,112,110,103})
+local LOGO_URL = unveil({104,116,116,112,115,58,47,47,114,97,119,46,103,105,116,104,117,98,117,115,101,114,99,111,110,116,101,110,116,46,99,111,109,47,106,101,115,116,104,117,98,111,102,102,105,99,105,97,108,47,105,100,99,112,114,105,118,97,116,101,47,114,101,102,115,47,104,101,97,100,115,47,109,97,105,110,47,97,115,115,101,116,115,47,108,111,103,111,115,97,121,97,46,112,110,103})
 -- URL Firebase Realtime Database untuk tag sesama pengguna, contoh bentuk:
 -- "https://NAMA-PROJECT-default-rtdb.REGION.firebasedatabase.app". Kosong = fitur tag mati.
 local PRESENCE_URL = "https://nametagidcscript-default-rtdb.asia-southeast1.firebasedatabase.app"
@@ -490,7 +490,11 @@ local function loadRemoteImage(target, url)
 			if not (writefile and isfile and getcustomasset) then
 				error("executor tidak mendukung writefile/getcustomasset")
 			end
-			local path = "jesthub_logo.png"
+			-- nama file ikut checksum dari url: kalau LOGO_URL diganti, file lama otomatis
+			-- tidak dipakai lagi (bukan ditimpa) dan logo baru diunduh ulang
+			local sum = 0
+			for i = 1, #url do sum = (sum * 31 + string.byte(url, i)) % 1000000007 end
+			local path = "jesthub_logo_" .. sum .. ".png"
 			if not isfile(path) then
 				local body
 				local fn = (syn and syn.request) or (http and http.request) or request or http_request
