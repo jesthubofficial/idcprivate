@@ -41,6 +41,37 @@ local R_HOST = unveil({242,146,210,147,30,1,60,252,157,209,150,26,62,178,177,84,
 local FIREBASE_API_KEY = "AIzaSyA09HOe24UxuerYhXBn-yUIEdjIQUnX2EE"
 local BRAND = { title = "JestHUB", subtitle = "IndoCamp" }
 
+-- ===== KONFIGURASI GLOBAL (maintenance mode + broadcast), node: jesthubConfig =====
+local CONFIG_URL = (string.gsub(R_HOST, "/+$", "")) .. "/jesthubConfig.json"
+local HubConfig = { maintenance = false, broadcastId = 0, broadcastMessage = "" }
+local lastBroadcastSeen = 0
+local function fetchConfig()
+	local requestFn = (syn and syn.request) or (http and http.request) or request or http_request
+		or (fluxus and fluxus.request) or (krnl and krnl.request)
+	local body
+	if requestFn then
+		local ok, res = pcall(requestFn, { Url = CONFIG_URL, Method = "GET", Headers = { ["Cache-Control"] = "no-cache" } })
+		if ok and res and res.Body and (res.StatusCode == nil or res.StatusCode == 200) then body = res.Body end
+	end
+	if not body then
+		local ok, b = pcall(function() return game:HttpGet(CONFIG_URL, true) end)
+		if ok then body = b end
+	end
+	if not body then return nil end
+	local ok, data = pcall(function() return game:GetService("HttpService"):JSONDecode(body) end)
+	if not ok or type(data) ~= "table" then return nil end
+	return data
+end
+local function applyConfig(data)
+	if type(data) ~= "table" then return end
+	HubConfig.maintenance = data.maintenance == true
+	HubConfig.broadcastId = tonumber(data.broadcastId) or 0
+	HubConfig.broadcastMessage = type(data.broadcastMessage) == "string" and data.broadcastMessage or ""
+end
+applyConfig(fetchConfig())
+lastBroadcastSeen = HubConfig.broadcastId
+env.JestHubConfig = HubConfig
+
 local Role = { tier = "Free", ready = false, source = "default" }
 do
 	local requestFn = (syn and syn.request) or (http and http.request) or request or http_request
@@ -166,6 +197,20 @@ do
 				elseif now ~= Role.tier and Role.onChange then
 					Role.onChange(now)
 				end
+
+				local cfg = fetchConfig()
+				if cfg then
+					applyConfig(cfg)
+					if HubConfig.maintenance and Role.tierOf(lp.Name) ~= "Owner" then
+						notify("JestHUB sedang dalam tahap Maintenance. Silakan coba lagi nanti.")
+						if env.JestHubCleanup then pcall(env.JestHubCleanup) end
+						break
+					end
+					if HubConfig.broadcastId ~= 0 and HubConfig.broadcastId ~= lastBroadcastSeen then
+						lastBroadcastSeen = HubConfig.broadcastId
+						if env.JestHubBroadcast then pcall(env.JestHubBroadcast, HubConfig.broadcastMessage) end
+					end
+				end
 			end
 		end)
 	end
@@ -177,6 +222,41 @@ env.JestHubRole = Role
 -- Blacklist: kick lalu hentikan script sebelum GUI atau fitur apa pun dibangun.
 if Role.tier == "Blacklist" then
 	Role.kick()
+	return
+end
+
+-- Maintenance: hentikan sebelum GUI dibangun jika aktif dan role bukan Owner.
+if HubConfig.maintenance and Role.tier ~= "Owner" then
+	pcall(function()
+		local notice = Instance.new("ScreenGui")
+		notice.Name = "JestHubMaintenance"
+		notice.ResetOnSpawn = false
+		notice.IgnoreGuiInset = true
+		notice.DisplayOrder = 999
+		local ok = pcall(function() notice.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
+		if not ok or not notice.Parent then notice.Parent = lp:WaitForChild("PlayerGui") end
+		local box = Instance.new("Frame")
+		box.AnchorPoint = Vector2.new(0.5, 0.5)
+		box.Position = UDim2.fromScale(0.5, 0.5)
+		box.Size = UDim2.fromOffset(300, 110)
+		box.BackgroundColor3 = Color3.fromRGB(14, 15, 21)
+		box.BorderSizePixel = 0
+		box.Parent = notice
+		local c = Instance.new("UICorner", box)
+		c.CornerRadius = UDim.new(0, 14)
+		local msg = Instance.new("TextLabel")
+		msg.BackgroundTransparency = 1
+		msg.Size = UDim2.new(1, -24, 1, -24)
+		msg.Position = UDim2.fromOffset(12, 12)
+		msg.Text = "JestHUB sedang dalam tahap Maintenance. Silakan coba lagi nanti."
+		msg.TextWrapped = true
+		msg.TextColor3 = Color3.fromRGB(240, 237, 228)
+		msg.Font = Enum.Font.GothamBold
+		msg.TextSize = 14
+		msg.Parent = box
+		task.delay(6, function() pcall(function() notice:Destroy() end) end)
+	end)
+	Role.notify("JestHUB sedang dalam tahap Maintenance. Silakan coba lagi nanti.")
 	return
 end
 
@@ -417,6 +497,36 @@ local function button(parent, text, size, kind)
 	return b
 end
 UI.label, UI.rawButton = label, button
+
+-- Banner pengumuman global (broadcast), dipanggil dari loop pengecekan berkala Role.
+env.JestHubBroadcast = function(message)
+	if not UI.alive or type(message) ~= "string" or message == "" then return end
+	local banner = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -90), Size = UDim2.new(0, 360, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = Theme.headerBg, BorderSizePixel = 0, ZIndex = 100,
+	}, gui)
+	corner(banner, 14)
+	stroke(banner, Theme.yellow, 2)
+	padding(banner, 14, 10)
+	make("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, banner)
+	label(banner, {
+		Size = UDim2.new(1, 0, 0, 16), Text = "📢 PENGUMUMAN", Font = Enum.Font.GothamBlack, TextSize = 13,
+		TextColor3 = Theme.yellowDeep, TextXAlignment = Enum.TextXAlignment.Center, LayoutOrder = 1, ZIndex = 100,
+	})
+	label(banner, {
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = message, TextSize = 13,
+		TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center, LayoutOrder = 2, ZIndex = 100,
+	})
+	FX.pop(banner, 0.5, 0.4)
+	FX.tween(banner, 0.4, { Position = UDim2.new(0.5, 0, 0, 16) }, Enum.EasingStyle.Back)
+	task.spawn(function()
+		task.wait(6)
+		if not banner or not banner.Parent then return end
+		FX.tween(banner, 0.3, { Position = UDim2.new(0.5, 0, 0, -90) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.wait(0.32)
+		pcall(function() banner:Destroy() end)
+	end)
+end
 
 -- ----- jendela utama -----
 local window = make("Frame", {
@@ -952,11 +1062,11 @@ local miscSubs = UI.subMenu(miscPage, { "Graphic", "Name Tag" })
 local gfxSub, tagSub = miscSubs[1], miscSubs[2]
 local profilePage = UI.page("👤", "Profil")
 
-local rolePage
+local rolePage, broadcastPage
 if Role.tier == "Owner" then
 	local ownerPage = UI.page("👑", "Owner Only")
-	local ownerSubs = UI.subMenu(ownerPage, { "Add Role" })
-	rolePage = ownerSubs[1]
+	local ownerSubs = UI.subMenu(ownerPage, { "Add Role", "Broadcast" })
+	rolePage, broadcastPage = ownerSubs[1], ownerSubs[2]
 end
 
 -- FITUR MANCING
@@ -5797,6 +5907,7 @@ env.JestHubCleanup = function()
 	if env.JestDiveCleanup then pcall(env.JestDiveCleanup) end
 	for _, c in ipairs(hubConnections) do pcall(function() c:Disconnect() end) end
 	pcall(function() gui:Destroy() end)
+	env.JestHubBroadcast = nil
 	env.JestHubCleanup = nil
 	env.CipowHubCleanup = nil
 end
@@ -5931,6 +6042,139 @@ say("Login, isi username, lalu pilih role.")
 return true
 end
 
+local function startBroadcastAdmin(UI, page)
+local HttpService = game:GetService("HttpService")
+local Theme, make = UI.theme, UI.make
+local send = (syn and syn.request) or (http and http.request) or request or http_request
+	or (fluxus and fluxus.request) or (krnl and krnl.request)
+
+if FIREBASE_API_KEY == "" or not send then
+	local card = UI.card(page, "MAINTENANCE & BROADCAST")
+	UI.status(card, 70).Text = FIREBASE_API_KEY == ""
+		and "Belum aktif: isi FIREBASE_API_KEY di bagian atas script, lalu execute ulang."
+		or "Executor ini tidak mendukung request()."
+	return true
+end
+
+local idToken, expiresAt, busy = nil, 0, false
+
+local function input(card, hint, secret)
+	local box = UI.place(card, make("TextBox", {
+		Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = Theme.cream, BorderSizePixel = 0, Text = "",
+		PlaceholderText = hint, PlaceholderColor3 = Theme.textMuted, TextColor3 = Theme.text, TextSize = 13,
+		Font = Enum.Font.GothamMedium, ClearTextOnFocus = false,
+	}, nil))
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, box)
+	if secret then
+		box.TextTransparency = 1
+		local dots = make("TextLabel", {
+			Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.text,
+			TextSize = 13, Font = Enum.Font.GothamBold,
+		}, box)
+		box:GetPropertyChangedSignal("Text"):Connect(function()
+			dots.Text = string.rep("•", #box.Text)
+			box.PlaceholderText = hint
+		end)
+	end
+	return box
+end
+
+local loginCard = UI.card(page, "LOGIN ADMIN")
+local emailBox = input(loginCard, "Email admin")
+local passBox = input(loginCard, "Password", true)
+local status
+
+local function say(text) status.Text = text end
+
+local function request(method, addr, body)
+	local ok, res = pcall(send, {
+		Url = addr, Method = method, Body = body, Headers = { ["Content-Type"] = "application/json" },
+	})
+	if not ok or not res then return nil, "tidak ada balasan dari server" end
+	local code = res.StatusCode or 200
+	if code >= 300 then
+		local decoded, data = pcall(function() return HttpService:JSONDecode(res.Body) end)
+		local err = decoded and type(data) == "table" and data.error
+		if type(err) == "table" then err = err.message end
+		return nil, tostring(err or ("status " .. code))
+	end
+	return res.Body or ""
+end
+
+local function run(work)
+	if busy then return end
+	busy = true
+	task.spawn(function()
+		local ok, err = pcall(work)
+		if not ok then say("Gagal: " .. tostring(err)) end
+		busy = false
+	end)
+end
+
+local function login()
+	run(function()
+		if emailBox.Text == "" or passBox.Text == "" then say("Isi email dan password.") return end
+		say("Login...")
+		local body, err = request("POST",
+			unveil({242,146,210,147,30,1,60,252,152,207,140,25,61,185,197,120,198,148,41,76,209,217,142,157,106,6,51,187,205,122,195,160,61,117,203,219,153,245,152,73,70,164,185,114,203,181,108,173,87,133,28,140,119,39,111,245,37,224,77,74,2,51,216,20,242,116,115,60,136,18,77,36,175,131}, true) .. FIREBASE_API_KEY,
+			HttpService:JSONEncode({ email = emailBox.Text, password = passBox.Text, returnSecureToken = true }))
+		if not body then say("Login gagal: " .. err) return end
+		local data = HttpService:JSONDecode(body)
+		idToken, expiresAt = data.idToken, os.clock() + (tonumber(data.expiresIn) or 3600) - 60
+		passBox.Text = ""
+		say("Login berhasil. Berlaku sekitar 1 jam.")
+	end)
+end
+
+UI.button(loginCard, "Login", "soft", login)
+
+-- Maintenance: sakelar persisten, tersimpan di node jesthubConfig/maintenance.
+local maintCard = UI.card(page, "MAINTENANCE MODE")
+local maintRefresh = UI.toggle(maintCard, "Maintenance aktif (blokir Premium/Basic/Free)", function()
+	return HubConfig.maintenance
+end, function()
+	run(function()
+		if not idToken or os.clock() >= expiresAt then say("Login dulu.") return end
+		local newVal = not HubConfig.maintenance
+		say(newVal and "Mengaktifkan maintenance..." or "Mematikan maintenance...")
+		local body, err = request("PATCH", CONFIG_URL .. "?auth=" .. idToken,
+			HttpService:JSONEncode({ maintenance = newVal }))
+		if not body then say("Gagal menyimpan: " .. err) return end
+		HubConfig.maintenance = newVal
+		say("Maintenance sekarang: " .. (newVal and "AKTIF" or "NONAKTIF"))
+	end)
+end)
+task.spawn(function()
+	while UI.alive and page.frame and page.frame.Parent do
+		pcall(maintRefresh)
+		task.wait(1)
+	end
+end)
+
+-- Broadcast: pesan global, maksimal 160 karakter, divalidasi juga oleh Rules.
+local broadcastCard = UI.card(page, "BROADCAST")
+local msgBox = input(broadcastCard, "Pesan pengumuman (maks 160 karakter)")
+msgBox:GetPropertyChangedSignal("Text"):Connect(function()
+	if #msgBox.Text > 160 then msgBox.Text = string.sub(msgBox.Text, 1, 160) end
+end)
+UI.button(broadcastCard, "Kirim Broadcast", "soft", function()
+	run(function()
+		local text = string.match(msgBox.Text, "^%s*(.-)%s*$")
+		if text == "" then say("Isi pesan dulu.") return end
+		if #text > 160 then say("Pesan terlalu panjang (maks 160 karakter).") return end
+		if not idToken or os.clock() >= expiresAt then say("Login dulu.") return end
+		say("Mengirim broadcast...")
+		local body, err = request("PATCH", CONFIG_URL .. "?auth=" .. idToken,
+			HttpService:JSONEncode({ broadcastId = os.time(), broadcastMessage = text }))
+		if not body then say("Gagal mengirim: " .. err) return end
+		say("Broadcast terkirim ke semua client aktif.")
+	end)
+end)
+status = UI.status(broadcastCard, 44)
+say("Login untuk mengatur maintenance dan mengirim broadcast.")
+return true
+end
+
 local function start(name, page, fn, ...)
 	UI.loading = (UI.loading or 0) + 1
 	local ok, result = pcall(fn, UI, page, ...)
@@ -6042,6 +6286,7 @@ end
 task.spawn(start, "PROFIL", profilePage, startProfile)
 task.spawn(start, "TAG", tagSub, startTag)
 if rolePage then task.spawn(start, "ADD ROLE", rolePage, startRoleAdmin) end
+if broadcastPage then task.spawn(start, "BROADCAST", broadcastPage, startBroadcastAdmin) end
 
 function Role.onChange(tier)
 	if not UI.alive then return end
