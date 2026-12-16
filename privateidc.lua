@@ -6092,11 +6092,44 @@ UI.button(loginCard, "Login", "soft", login)
 
 local roleCard = UI.card(page, "ADD ROLE")
 nameBox = input(roleCard, "Username Roblox")
-UI.button(roleCard, "Jadikan Premium", "soft", function() setRole("Premium") end)
-UI.button(roleCard, "Jadikan Basic", "plain", function() setRole("Basic") end)
-UI.button(roleCard, "Jadikan Owner", "plain", function() setRole("Owner") end)
-UI.button(roleCard, "Blacklist", "danger", function() setRole("Blacklist") end)
-UI.button(roleCard, "Hapus (jadi Free)", "plain", function() setRole(nil) end)
+local ROLE_CHOICES = {
+	{ text = "Premium", tier = "Premium" },
+	{ text = "Basic", tier = "Basic" },
+	{ text = "Owner", tier = "Owner" },
+	{ text = "Blacklist", tier = "Blacklist", kind = "danger" },
+	{ text = "Free (hapus role)" },
+}
+local choice, dropOpen = nil, false
+local dropBtn = UI.place(roleCard, UI.rawButton(nil, "", UDim2.new(1, 0, 0, 34), "plain"))
+local dropList = UI.place(roleCard, make("Frame", {
+	Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = Theme.cream,
+	BorderSizePixel = 0, Visible = false,
+}, nil))
+UI.corner(dropList, 8)
+UI.padding(dropList, 4, 4)
+make("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }, dropList)
+
+local function refreshDrop()
+	dropBtn.Text = "Role: " .. (choice and choice.text or "pilih dulu") .. (dropOpen and "  ▲" or "  ▼")
+	dropList.Visible = dropOpen
+end
+UI.connect(dropBtn.Activated, function()
+	dropOpen = not dropOpen
+	refreshDrop()
+end)
+for i, item in ipairs(ROLE_CHOICES) do
+	local option = UI.rawButton(dropList, item.text, UDim2.new(1, 0, 0, 30), item.kind or "plain")
+	option.LayoutOrder = i
+	UI.connect(option.Activated, function()
+		choice, dropOpen = item, false
+		refreshDrop()
+	end)
+end
+refreshDrop()
+UI.button(roleCard, "Add", "yellow", function()
+	if not choice then say("Pilih role dulu.") return end
+	setRole(choice.tier)
+end)
 status = UI.status(roleCard, 44)
 say("Login, isi username, lalu pilih role.")
 return true
