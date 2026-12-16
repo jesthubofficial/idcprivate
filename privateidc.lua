@@ -4469,6 +4469,9 @@ local READ_SECS = 1
 local SEND_SECS = 2
 local HANG_SECS = 8
 local EXPIRE_SECS = 15
+local HEARTBEAT_SECS = 8 -- kirim ulang saat diam; wajib jauh di bawah EXPIRE_SECS
+local STILL_STUDS = 0.1
+local STALE_SECS = 60 -- entri lebih tua dari ini dihapus dari database
 local STYLE = {
 	Free = { text = "FREE", size = 36, ring = Color3.fromRGB(140, 145, 160), thick = 2, back = Color3.fromRGB(225, 227, 232) },
 	Basic = { text = "BASIC", size = 40, ring = Color3.fromRGB(190, 190, 190), thick = 2, back = Color3.fromRGB(245, 245, 245) },
@@ -4736,12 +4739,27 @@ local function draw()
 	end
 end
 
+local lastSent
+local function round1(n)
+	return math.floor(n * 10 + 0.5) / 10
+end
 local function report()
 	local root = rootOf(lp)
 	local flag = hidden
-	if not root or (flag and Role.tier == "Owner") then return end
+	if not root or (flag and Role.tier == "Owner") or #Players:GetPlayers() <= 1 then
+		lastSent = nil
+		return
+	end
 	local p = root.Position
-	call("PUT", mine, HttpService:JSONEncode({ t = Workspace:GetServerTimeNow(), x = p.X, y = p.Y, z = p.Z, h = flag or nil }))
+	if lastSent and lastSent.hidden == flag and os.clock() - lastSent.at < HEARTBEAT_SECS
+		and (p - lastSent.pos).Magnitude < STILL_STUDS then
+		return
+	end
+	local sentAt = os.clock()
+	local ok = call("PUT", mine .. "?print=silent", HttpService:JSONEncode({
+		t = math.floor(Workspace:GetServerTimeNow()), x = round1(p.X), y = round1(p.Y), z = round1(p.Z), h = flag or nil,
+	}))
+	lastSent = ok and { pos = p, hidden = flag, at = sentAt } or nil
 	if hidden ~= flag then
 		if Role.tier ~= "Owner" then report()
 		elseif hidden then call("DELETE", mine) end
@@ -4750,7 +4768,15 @@ end
 
 local newest = 0
 local checkedFree = {}
+local purged = {}
+local function removeEntry(key)
+	call("DELETE", room .. "/" .. key .. ".json")
+end
 local function sync(number)
+	if #Players:GetPlayers() <= 1 then
+		present = {}
+		return
+	end
 	local body = call("GET", room .. ".json")
 	if not body then return end
 	local data = HttpService:JSONDecode(body)
@@ -4762,6 +4788,11 @@ local function sync(number)
 		for key, v in pairs(data) do
 			local userId = tonumber(key)
 			local player = userId and userId ~= lp.UserId and Players:GetPlayerByUserId(userId)
+			if userId and userId ~= lp.UserId and type(v) == "table" and validTime(v.t)
+				and now - v.t > STALE_SECS and not purged[userId] then
+				purged[userId] = true
+				task.spawn(removeEntry, key)
+			end
 			if player and type(v) == "table" and validTime(v.t) and finite(v.x) and finite(v.y) and finite(v.z)
 				and math.abs(now - v.t) <= EXPIRE_SECS then
 				found[userId] = { pos = Vector3.new(v.x, v.y, v.z), hidden = v.h == true }
@@ -4793,6 +4824,20 @@ local function every(secs, work)
 end
 every(SEND_SECS, function() pcall(report) end)
 every(READ_SECS, function(number) pcall(sync, number) end)
+local leaveConn = Players.PlayerRemoving:Connect(function(player)
+	local userId = player.UserId
+	purged[userId] = nil
+	if userId == lp.UserId then
+		call("DELETE", mine)
+	elseif present[userId] then
+		present[userId] = nil
+		removeEntry(tostring(userId))
+	end
+end)
+local joinConn = Players.PlayerAdded:Connect(function()
+	lastSent = nil
+	task.spawn(pcall, report)
+end)
 local characterConn = lp.CharacterAdded:Connect(function(ch)
 	if alive and ch:WaitForChild("HumanoidRootPart", 10) then pcall(report) end
 end)
@@ -4807,6 +4852,7 @@ local tagCard = UI.card(page, "TAMPILAN TAG")
 UI.toggle(tagCard, "Hide Tag", function() return hidden end, function()
 	hidden = not hidden
 	pcall(function() writefile(hideFile, hidden and "1" or "0") end)
+	lastSent = nil
 	if hidden and Role.tier == "Owner" then task.spawn(call, "DELETE", mine) else task.spawn(report) end
 end)
 UI.toggle(tagCard, "Hide Other's Tag", function() return hideOthers end, function()
@@ -4819,6 +4865,8 @@ env.JestTagCleanup = function()
 	if not alive then return end
 	alive = false
 	characterConn:Disconnect()
+	leaveConn:Disconnect()
+	joinConn:Disconnect()
 	task.spawn(function()
 		task.wait(1)
 		call("DELETE", mine)
@@ -5447,13 +5495,25 @@ local function glide(goal, speed, keepGoing)
 	return false
 end
 
+local noclipChar, noclipParts, noclipDirty, noclipConns = nil, {}, true, {}
+local function markDirty() noclipDirty = true end
+local function watchNoclip(c)
+	for _, conn in ipairs(noclipConns) do conn:Disconnect() end
+	noclipChar, noclipDirty = c, true
+	noclipConns = { track(c.DescendantAdded:Connect(markDirty)), track(c.DescendantRemoving:Connect(markDirty)) }
+end
 track(RunService.Stepped:Connect(function()
-	local c = parts()
-	if c and moving then
+	local c = moving and parts()
+	if not c then return end
+	if c ~= noclipChar then watchNoclip(c) end
+	if noclipDirty then
+		noclipDirty = false
+		table.clear(noclipParts)
 		for _, p in c:GetDescendants() do
-			if p:IsA("BasePart") then p.CanCollide = false end
+			if p:IsA("BasePart") then noclipParts[#noclipParts + 1] = p end
 		end
 	end
+	for _, p in noclipParts do p.CanCollide = false end
 end))
 
 ----------------------------------------------------------------- napas & checkpoint
@@ -6172,6 +6232,56 @@ UI.button(broadcastCard, "Kirim Broadcast", "soft", function()
 end)
 status = UI.status(broadcastCard, 44)
 say("Login untuk mengatur maintenance dan mengirim broadcast.")
+
+local SWEEP_AGE_SECS = 600
+local SWEEP_MAX_ROOMS = 200
+local cleanCard = UI.card(page, "BERSIHKAN DATABASE")
+local cleanStatus
+UI.button(cleanCard, "Hapus data tag lama", "plain", function()
+	run(function()
+		local function report(text) cleanStatus.Text = text end
+		if not idToken or os.clock() >= expiresAt then report("Login dulu.") return end
+		local root = (string.gsub(R_HOST, "/+$", "")) .. "/jesthub"
+		local auth = "auth=" .. idToken
+		report("Membaca daftar server...")
+		local body, err = request("GET", root .. ".json?shallow=true&" .. auth)
+		if not body then report("Gagal membaca: " .. err) return end
+		local rooms = HttpService:JSONDecode(body)
+		if type(rooms) ~= "table" then report("Tidak ada data tag.") return end
+		local seen, removed, failed, lastErr = 0, 0, 0, nil
+		for key in pairs(rooms) do
+			if not UI.alive or seen >= SWEEP_MAX_ROOMS then break end
+			if key ~= game.JobId and string.match(key, "^[%w_%-]+$") then
+				seen += 1
+				local addr = root .. "/" .. key .. ".json?" .. auth
+				local text, readErr = request("GET", addr)
+				local entries = text and HttpService:JSONDecode(text)
+				if type(entries) == "table" then
+					local now = workspace:GetServerTimeNow()
+					local nulls = {}
+					for id, v in pairs(entries) do
+						if string.match(tostring(id), "^%d+$") and type(v) == "table" and type(v.t) == "number"
+							and now - v.t > SWEEP_AGE_SECS then
+							nulls[#nulls + 1] = '"' .. id .. '":null'
+						end
+					end
+					if #nulls > 0 then
+						local done, writeErr = request("PATCH", addr .. "&print=silent", "{" .. table.concat(nulls, ",") .. "}")
+						if done then removed += #nulls else failed += 1; lastErr = writeErr end
+					end
+				elseif not text then
+					failed += 1
+					lastErr = readErr
+				end
+				report(("Server diperiksa: %d | entri dihapus: %d"):format(seen, removed))
+			end
+		end
+		report(("Selesai. Server: %d | dihapus: %d | gagal: %d%s"):format(
+			seen, removed, failed, lastErr and (" (" .. lastErr .. ")") or ""))
+	end)
+end)
+cleanStatus = UI.status(cleanCard, 44)
+cleanStatus.Text = "Login, lalu tekan tombol. Maks " .. SWEEP_MAX_ROOMS .. " server per klik."
 return true
 end
 
