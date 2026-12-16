@@ -65,7 +65,7 @@ local PRESENCE_URL = "https://nametagidcscript-default-rtdb.asia-southeast1.fire
 -- Web API Key proyek Firebase yang sama (Project settings > General). Dipakai untuk login
 -- admin di sub-tab Add Role. Kosong = sub-tab Add Role belum aktif; pembacaan role tetap jalan.
 local FIREBASE_API_KEY = "AIzaSyA09HOe24UxuerYhXBn-yUIEdjIQUnX2EE"
-local BRAND = { title = "JestHUB", subtitle = "IndoCamp Hub v12.17a" } -- naikkan versi tiap kali script diubah
+local BRAND = { title = "JestHUB", subtitle = "IndoCamp" } 
 
 -- ===================================================================
 -- ROLE / LISENSI: role dibaca dari Firebase (jesthubRoles) SEBELUM GUI dibangun,
