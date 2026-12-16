@@ -19,15 +19,24 @@ if env.JestDiveCleanup then pcall(env.JestDiveCleanup) end
 if env.RitmadaStop then pcall(env.RitmadaStop) end
 if env.RitmadaHunt and env.RitmadaHunt.unload then pcall(env.RitmadaHunt.unload) end
 
-local function unveil(bytes)
+local function unveil(bytes, salted)
 	local chars = table.create(#bytes)
-	for i = 1, #bytes do chars[i] = string.char(bytes[i]) end
+	local key, prev = { 137, 42, 201, 77, 19, 163, 5 }, 0
+	for i = 1, #bytes do
+		local e = bytes[i]
+		if salted then
+			chars[i] = string.char((e - key[(i - 1) % #key + 1] - i - prev) % 256)
+			prev = e
+		else
+			chars[i] = string.char(e)
+		end
+	end
 	return table.concat(chars)
 end
 local AUTHOR_WATERMARK = unveil({74,101,115,116,72,85,66})
-local LOGO_URL = unveil({104,116,116,112,115,58,47,47,114,97,119,46,103,105,116,104,117,98,117,115,101,114,99,111,110,116,101,110,116,46,99,111,109,47,106,101,115,116,104,117,98,111,102,102,105,99,105,97,108,47,105,100,99,112,114,105,118,97,116,101,47,114,101,102,115,47,104,101,97,100,115,47,109,97,105,110,47,97,115,115,101,116,115,47,108,111,103,111,115,97,121,97,46,112,110,103})
+local R_LOGO = unveil({242,146,210,147,30,1,60,252,161,213,164,241,8,132,144,50,129,66,221,7,134,151,59,139,95,0,35,178,204,66,141,105,10,254,144,162,100,199,163,83,129,31,57,245,84,50,221,17,179,157,99,196,169,98,174,84,140,81,201,183,54,137,50,97,63,121,113,45,118,37,104,9,136,128,71,164,37,93,73,213,216,177,26,162,236,219,98,118,85,179,140,210,135,30,56,18}, true)
 
-local PRESENCE_URL = "https://nametagidcscript-default-rtdb.asia-southeast1.firebasedatabase.app"
+local R_HOST = unveil({242,146,210,147,30,1,60,252,157,209,150,26,62,178,177,84,146,84,237,7,147,155,76,161,52,197,232,111,118,51,135,104,201,0,156,173,94,123,80,254,51,195,164,109,210,194,120,179,78,106,58,171,94,213,21,187,239,184,30,8,203,17,185,227,194,46,32,216,51,227,225,180,54,61}, true)
 
 local FIREBASE_API_KEY = "AIzaSyA09HOe24UxuerYhXBn-yUIEdjIQUnX2EE"
 local BRAND = { title = "JestHUB", subtitle = "IndoCamp" }
@@ -36,20 +45,20 @@ local Role = { tier = "Free", ready = false, source = "default" }
 do
 	local requestFn = (syn and syn.request) or (http and http.request) or request or http_request
 		or (fluxus and fluxus.request) or (krnl and krnl.request)
-	local function viaRequest(url, headers)
-		local ok, res = pcall(requestFn, { Url = url, Method = "GET", Headers = headers })
+	local function viaRequest(addr, headers)
+		local ok, res = pcall(requestFn, { Url = addr, Method = "GET", Headers = headers })
 		if ok and res and res.Body and (res.StatusCode == nil or res.StatusCode == 200) then return res.Body end
 		return nil, ok and ("status " .. tostring(res and res.StatusCode)) or tostring(res)
 	end
-	local function viaHttpGet(url)
-		local ok, body = pcall(function() return game:HttpGet(url, true) end)
+	local function viaHttpGet(addr)
+		local ok, body = pcall(function() return game:HttpGet(addr, true) end)
 		if ok then return body end
 		return nil, tostring(body)
 	end
-	local ROLES_URL = (string.gsub(PRESENCE_URL, "/+$", "")) .. "/jesthubRoles.json"
-	local SOURCES = { function() return viaHttpGet(ROLES_URL) end }
+	local R_ROLES = (string.gsub(R_HOST, "/+$", "")) .. unveil({185,79,128,68,208,225,98,85,218,28,224,100,135,200,202,119,192,141}, true)
+	local SOURCES = { function() return viaHttpGet(R_ROLES) end }
 	if requestFn then
-		table.insert(SOURCES, 1, function() return viaRequest(ROLES_URL, { ["Cache-Control"] = "no-cache" }) end)
+		table.insert(SOURCES, 1, function() return viaRequest(R_ROLES, { ["Cache-Control"] = "no-cache" }) end)
 	end
 
 	local VALID = { Owner = true, Premium = true, Basic = true, Blacklist = true }
@@ -433,7 +442,7 @@ local logo = label(header, {
 corner(logo, 15)
 logo.ClipsDescendants = false
 
-local function loadRemoteImage(target, url)
+local function loadRemoteImage(target, addr)
 	task.spawn(function()
 		pcall(function()
 			if not (writefile and isfile and getcustomasset) then
@@ -441,16 +450,16 @@ local function loadRemoteImage(target, url)
 			end
 
 			local sum = 0
-			for i = 1, #url do sum = (sum * 31 + string.byte(url, i)) % 1000000007 end
+			for i = 1, #addr do sum = (sum * 31 + string.byte(addr, i)) % 1000000007 end
 			local path = "jesthub_logo_" .. sum .. ".png"
 			if not isfile(path) then
 				local body
 				local fn = (syn and syn.request) or (http and http.request) or request or http_request
 				if fn then
-					local ok, res = pcall(fn, { Url = url, Method = "GET" })
+					local ok, res = pcall(fn, { Url = addr, Method = "GET" })
 					body = ok and res and res.Body or nil
 				elseif game.HttpGet then
-					local ok, b = pcall(function() return game:HttpGet(url, true) end)
+					local ok, b = pcall(function() return game:HttpGet(addr, true) end)
 					body = ok and b or nil
 				end
 				if not body or #body == 0 then error("gagal mengunduh logo") end
@@ -467,7 +476,7 @@ local logoChip = make("ImageLabel", {
 }, logo)
 corner(logoChip, 8)
 stroke(logoChip, Theme.yellowDeep, 1)
-loadRemoteImage(logoChip, LOGO_URL)
+loadRemoteImage(logoChip, R_LOGO)
 FX.shimmer(label(header, {
 	Position = UDim2.fromOffset(48, 6), Size = UDim2.new(1, -154, 0, 18), Text = BRAND.title, TextSize = 14,
 	Font = Enum.Font.GothamBlack, TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, TextColor3 = Theme.snow,
@@ -513,7 +522,7 @@ local bubbleLogo = make("ImageLabel", {
 	Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = "", ScaleType = Enum.ScaleType.Fit, ZIndex = 31,
 }, bubble)
 corner(bubbleLogo, 25)
-loadRemoteImage(bubbleLogo, LOGO_URL)
+loadRemoteImage(bubbleLogo, R_LOGO)
 
 local pages, activePage, tabCount = {}, nil, 0
 local maximized, restorePos, pendingPos = false, nil, nil
@@ -899,7 +908,7 @@ do
 		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = "", ScaleType = Enum.ScaleType.Fit, ZIndex = 2,
 	}, ring)
 	corner(picture, 29)
-	loadRemoteImage(picture, LOGO_URL)
+	loadRemoteImage(picture, R_LOGO)
 	FX.shimmer(label(splash, {
 		Position = UDim2.fromOffset(0, 82), Size = UDim2.new(1, 0, 0, 22), Text = BRAND.title, TextSize = 20,
 		Font = Enum.Font.GothamBlack, TextColor3 = Theme.snow, TextXAlignment = Enum.TextXAlignment.Center,
@@ -4359,13 +4368,13 @@ local STYLE = {
 
 local send = (syn and syn.request) or (http and http.request) or request or http_request
 	or (fluxus and fluxus.request) or (krnl and krnl.request)
-local base = (string.gsub(PRESENCE_URL, "/+$", ""))
+local base = (string.gsub(R_HOST, "/+$", ""))
 if base == "" or not send then return true end
 
 local alive = true
 local present = {}
 local tags = {}
-local room = base .. "/jesthub/" .. (game.JobId ~= "" and game.JobId or "studio")
+local room = base .. unveil({185,79,128,68,208,225,98,85,183}, true) .. (game.JobId ~= "" and game.JobId or "studio")
 local mine = room .. "/" .. lp.UserId .. ".json"
 
 local holderGui = lp:WaitForChild("PlayerGui")
@@ -4385,9 +4394,9 @@ local function rootOf(player)
 	if root and root:IsDescendantOf(Workspace) then return root end
 	return nil
 end
-local function call(method, url, body)
+local function call(method, addr, body)
 	local ok, res = pcall(send, {
-		Url = url, Method = method, Body = body, Headers = { ["Content-Type"] = "application/json" },
+		Url = addr, Method = method, Body = body, Headers = { ["Content-Type"] = "application/json" },
 	})
 	if not ok then return nil, tostring(res) end
 	if not res or (res.StatusCode and res.StatusCode >= 300) then
@@ -4541,7 +4550,7 @@ local function makeTag(userId, tier)
 		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = "", ScaleType = Enum.ScaleType.Fit,
 	}, btn)
 	corner(img, st.size // 2)
-	loadRemoteImage(img, LOGO_URL)
+	loadRemoteImage(img, R_LOGO)
 	local text = make("TextLabel", {
 		Position = UDim2.fromOffset(0, st.size + top + drop + 13), Size = UDim2.new(1, 0, 0, 27), BackgroundTransparency = 1,
 		Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = st.ring, TextStrokeTransparency = 0,
@@ -5799,7 +5808,7 @@ local lp = game:GetService("Players").LocalPlayer
 local Theme, make = UI.theme, UI.make
 local send = (syn and syn.request) or (http and http.request) or request or http_request
 	or (fluxus and fluxus.request) or (krnl and krnl.request)
-local rolesBase = (string.gsub(PRESENCE_URL, "/+$", "")) .. "/jesthubRoles"
+local rolesBase = (string.gsub(R_HOST, "/+$", "")) .. unveil({185,79,128,68,208,225,98,85,218,28,224,100,135}, true)
 
 if FIREBASE_API_KEY == "" or not send then
 	local card = UI.card(page, "ADD ROLE")
@@ -5839,9 +5848,9 @@ local status
 
 local function say(text) status.Text = text end
 
-local function request(method, url, body)
+local function request(method, addr, body)
 	local ok, res = pcall(send, {
-		Url = url, Method = method, Body = body, Headers = { ["Content-Type"] = "application/json" },
+		Url = addr, Method = method, Body = body, Headers = { ["Content-Type"] = "application/json" },
 	})
 	if not ok or not res then return nil, "tidak ada balasan dari server" end
 	local code = res.StatusCode or 200
@@ -5869,7 +5878,7 @@ local function login()
 		if emailBox.Text == "" or passBox.Text == "" then say("Isi email dan password.") return end
 		say("Login...")
 		local body, err = request("POST",
-			"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" .. FIREBASE_API_KEY,
+			unveil({242,146,210,147,30,1,60,252,152,207,140,25,61,185,197,120,198,148,41,76,209,217,142,157,106,6,51,187,205,122,195,160,61,117,203,219,153,245,152,73,70,164,185,114,203,181,108,173,87,133,28,140,119,39,111,245,37,224,77,74,2,51,216,20,242,116,115,60,136,18,77,36,175,131}, true) .. FIREBASE_API_KEY,
 			HttpService:JSONEncode({ email = emailBox.Text, password = passBox.Text, returnSecureToken = true }))
 		if not body then say("Login gagal: " .. err) return end
 		local data = HttpService:JSONDecode(body)
@@ -5895,12 +5904,12 @@ local function setRole(tier)
 		end
 		if not idToken or os.clock() >= expiresAt then say("Login dulu.") return end
 		say("Menyimpan...")
-		local url = rolesBase .. "/" .. low .. ".json?auth=" .. idToken
+		local addr = rolesBase .. "/" .. low .. ".json?auth=" .. idToken
 		local body, err
 		if tier then
-			body, err = request("PUT", url, '"' .. tier .. '"')
+			body, err = request("PUT", addr, '"' .. tier .. '"')
 		else
-			body, err = request("DELETE", url)
+			body, err = request("DELETE", addr)
 		end
 		if not body then say("Gagal menyimpan: " .. err) return end
 		Role.reload()
