@@ -510,7 +510,7 @@ env.JestHubBroadcast = function(message)
 	padding(banner, 14, 10)
 	make("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, banner)
 	label(banner, {
-		Size = UDim2.new(1, 0, 0, 16), Text = "📢 PENGUMUMAN", Font = Enum.Font.GothamBlack, TextSize = 13,
+		Size = UDim2.new(1, 0, 0, 16), Text = "📢 ANNOUNCEMENT", Font = Enum.Font.GothamBlack, TextSize = 13,
 		TextColor3 = Theme.yellowDeep, TextXAlignment = Enum.TextXAlignment.Center, LayoutOrder = 1, ZIndex = 100,
 	})
 	label(banner, {
