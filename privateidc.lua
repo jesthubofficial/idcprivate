@@ -1,57 +1,24 @@
 -- JESTHUB:MAIN -- baris ini WAJIB jadi baris pertama persis seperti ini: dipakai loader.lua
--- untuk menolak mengeksekusi halaman error/mirror yang salah. Jangan dipindah atau diubah.
---[[
-  JestHUB - IndoCamp (Delta, mobile)
-  Gabungan Fish Autopilot v4 + Maze Navigator + tab Profil, dengan role
-  (Free/Premium/Owner) yang diperiksa dari whitelist jarak jauh sebelum GUI dibangun.
-  Logika fitur lama (mancing, labirin, jual, dsb.) TIDAK diubah; yang ditambah
-  hanya branding, tab Profil, dan gerbang role di sekitar modul Labirin.
-  Tab Hunting (ESP, aim assist, prioritas bidik, crosshair) ditambahkan: khusus Premium/Owner.
-  Tab Diving (ESP, auto collect, auto napas; auto favorit/jual terkunci untuk Basic/Free).
-  Tab Misc ditambahkan (sebelum Profil): sub-menu Graphic (Low Graphic) dan Name Tag (dipindah dari Profil).
-  STATUS: perubahan role Free dan Hide Tag BELUM dikompilasi maupun diuji.
-  Role disimpan di Firebase (jesthubRoles); Owner mengelolanya lewat tab Owner Only > Add Role.
-  Username di daftar Blacklist di-kick. Role Free (tidak terdaftar di daftar mana pun) hanya mendapat Auto Pancing, ditambah pengaturan Tag (Hide Tag / Hide Other's Tag).
-]]
 
--- Seluruh hub dibungkus satu fungsi supaya bisa dibangun ulang saat role berubah, tanpa execute ulang.
--- knownList = daftar role yang baru dibaca (nil saat execute pertama).
 local function runHub(knownList)
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local lp = Players.LocalPlayer
 local env = (getgenv and getgenv()) or _G
 
--- Tanpa console sama sekali: print/warn dibayangi jadi no-op di sini. Karena
--- Luau mencari variabel secara leksikal, SETIAP pemanggilan print(...)/warn(...)
--- di bawah ini (termasuk di dalam fungsi bersarang manapun) ikut terbayangi dan
--- diam, tanpa perlu mengubah satu per satu baris logging yang sudah ada.
--- Ini TIDAK mengubah logika apa pun -- print/warn yang ada sebelumnya memang
--- cuma untuk diagnosa, bukan bagian dari alur program.
 local print, warn = function() end, function() end
 
--- tutup hub atau script terpisah yang masih berjalan
 if env.JestHubCleanup then pcall(env.JestHubCleanup) end
-if env.CipowHubCleanup then pcall(env.CipowHubCleanup) end -- nama lama, jaga kompatibilitas kalau masih tertinggal
+if env.CipowHubCleanup then pcall(env.CipowHubCleanup) end
 if env.FishAutoCleanup then pcall(env.FishAutoCleanup) end
 if env.MazeNavCleanup then pcall(env.MazeNavCleanup) end
 if env.HuntCleanup then pcall(env.HuntCleanup) end
 if env.JestTagCleanup then pcall(env.JestTagCleanup) end
 if env.JestGfxCleanup then pcall(env.JestGfxCleanup) end
 if env.JestDiveCleanup then pcall(env.JestDiveCleanup) end
-if env.RitmadaStop then pcall(env.RitmadaStop) end -- script Diving terpisah
-if env.RitmadaHunt and env.RitmadaHunt.unload then pcall(env.RitmadaHunt.unload) end -- script Hunting terpisah versi lama
+if env.RitmadaStop then pcall(env.RitmadaStop) end
+if env.RitmadaHunt and env.RitmadaHunt.unload then pcall(env.RitmadaHunt.unload) end
 
--- ===================================================================
--- PENYAMARAN STRING (BUKAN enkripsi asli): nama brand, url logo, dan url
--- whitelist disimpan sebagai kode byte supaya tidak langsung kebaca lewat
--- Ctrl+F/grep di file sumber ini. Ini mempersulit rebrand/klaim asal-asalan,
--- TAPI tidak melindungi dari siapa pun yang mau menjalankan file ini dan
--- membaca nilai `AUTHOR_WATERMARK`/`LOGO_URL` saat runtime.
--- Perlindungan sungguhan terhadap decoder/pencuri source tetap butuh
--- di-compile atau di-obfuscate ulang di luar sini (lihat catatan status
--- di akhir balasan untuk apa yang BISA dan TIDAK BISA saya jamin).
--- ===================================================================
 local function unveil(bytes)
 	local chars = table.create(#bytes)
 	for i = 1, #bytes do chars[i] = string.char(bytes[i]) end
@@ -59,19 +26,12 @@ local function unveil(bytes)
 end
 local AUTHOR_WATERMARK = unveil({74,101,115,116,72,85,66})
 local LOGO_URL = unveil({104,116,116,112,115,58,47,47,114,97,119,46,103,105,116,104,117,98,117,115,101,114,99,111,110,116,101,110,116,46,99,111,109,47,106,101,115,116,104,117,98,111,102,102,105,99,105,97,108,47,105,100,99,112,114,105,118,97,116,101,47,114,101,102,115,47,104,101,97,100,115,47,109,97,105,110,47,97,115,115,101,116,115,47,108,111,103,111,115,97,121,97,46,112,110,103})
--- URL Firebase Realtime Database untuk tag sesama pengguna, contoh bentuk:
--- "https://NAMA-PROJECT-default-rtdb.REGION.firebasedatabase.app". Kosong = fitur tag mati.
-local PRESENCE_URL = "https://nametagidcscript-default-rtdb.asia-southeast1.firebasedatabase.app"
--- Web API Key proyek Firebase yang sama (Project settings > General). Dipakai untuk login
--- admin di sub-tab Add Role. Kosong = sub-tab Add Role belum aktif; pembacaan role tetap jalan.
-local FIREBASE_API_KEY = "AIzaSyA09HOe24UxuerYhXBn-yUIEdjIQUnX2EE"
-local BRAND = { title = "JestHUB", subtitle = "IndoCamp" } 
 
--- ===================================================================
--- ROLE / LISENSI: role dibaca dari Firebase (jesthubRoles) SEBELUM GUI dibangun,
--- jadi fitur yang terkunci untuk role Free tidak pernah sempat dibuat
--- sama sekali (bukan cuma disembunyikan di tampilan).
--- ===================================================================
+local PRESENCE_URL = "https://nametagidcscript-default-rtdb.asia-southeast1.firebasedatabase.app"
+
+local FIREBASE_API_KEY = "AIzaSyA09HOe24UxuerYhXBn-yUIEdjIQUnX2EE"
+local BRAND = { title = "JestHUB", subtitle = "IndoCamp" }
+
 local Role = { tier = "Free", ready = false, source = "default" }
 do
 	local requestFn = (syn and syn.request) or (http and http.request) or request or http_request
@@ -93,7 +53,7 @@ do
 	end
 
 	local VALID = { Owner = true, Premium = true, Basic = true, Blacklist = true }
-	-- Bentuk data: { "username_huruf_kecil": "Owner" | "Premium" | "Basic" | "Blacklist" }
+
 	local function parse(body)
 		local ok, data = pcall(function() return game:GetService("HttpService"):JSONDecode(body) end)
 		if not ok or type(data) ~= "table" then return nil, "database role kosong atau tidak terbaca" end
@@ -104,14 +64,14 @@ do
 				if list[low] ~= "Blacklist" then list[low] = tier end
 			end
 		end
-		-- database kosong dianggap gagal, supaya Blacklist tidak lolos sebagai Free
+
 		if not next(list) then return nil, "database role belum diisi" end
 		return list
 	end
 	local function tierIn(list, name)
 		return list[string.lower(name)]
 	end
-	local STAGGER, ROUND = 3, 20 -- jalur berikutnya dimulai tiap 3 dtk; satu putaran paling lama 20 dtk
+	local STAGGER, ROUND = 3, 20
 	local function fetchList()
 		local list, lastError, pending, nextSource, nextAt = nil, nil, 0, 1, 0
 		local started = os.clock()
@@ -140,7 +100,7 @@ do
 			game:GetService("StarterGui"):SetCore("SendNotification", { Title = "JestHUB", Text = text, Duration = 8 })
 		end)
 	end
-	-- Tanpa whitelist tidak ada role: dicoba terus sampai terbaca. Execute ulang membatalkan penantian lama.
+
 	local token = {}
 	env.JestHubBoot = token
 	local list, err = knownList, nil
@@ -160,11 +120,11 @@ do
 
 	Role.tier = tierIn(list, lp.Name) or "Free"
 	Role.ready, Role.source, Role.list = true, "remote", list
-	-- role pemain lain (untuk tag). nil = tidak terdaftar.
+
 	function Role.tierOf(name)
 		return tierIn(Role.list, name) or "Free"
 	end
-	local ROLE_CHECK_SECS = 5 -- jeda periksa role; perubahan diterapkan dalam kira-kira jeda ini
+	local ROLE_CHECK_SECS = 5
 	local refreshedAt = -1e9
 	function Role.refresh()
 		if os.clock() - refreshedAt < ROLE_CHECK_SECS then return end
@@ -172,11 +132,11 @@ do
 		local fresh = fetchList()
 		if fresh then Role.list = fresh end
 	end
-	function Role.reload() -- dipakai setelah Owner mengubah role, tanpa jeda
+	function Role.reload()
 		local fresh = fetchList()
 		if fresh then Role.list = fresh end
 	end
-	-- Player:Kick() adalah API server; kalau tidak bereaksi di executor, teleport ulang dicoba.
+
 	function Role.kick()
 		if env.JestHubCleanup then pcall(env.JestHubCleanup) end
 		pcall(function() lp:Kick("JestHUB: Mau ngapain? 😹") end)
@@ -185,7 +145,7 @@ do
 	end
 	Role.notify = notify
 	if Role.tier ~= "Blacklist" then
-		task.spawn(function() -- periksa ulang role sendiri selama bermain
+		task.spawn(function()
 			while env.JestHubBoot == token do
 				task.wait(ROLE_CHECK_SECS)
 				if env.JestHubBoot ~= token then break end
@@ -195,7 +155,7 @@ do
 					Role.kick()
 					break
 				elseif now ~= Role.tier and Role.onChange then
-					Role.onChange(now) -- dipasang di akhir script, setelah GUI jadi
+					Role.onChange(now)
 				end
 			end
 		end)
@@ -211,20 +171,18 @@ if Role.tier == "Blacklist" then
 	return
 end
 
--- Free (tidak terdaftar di whitelist) mendapat batasan fitur yang sama dengan Basic.
 Role.limited = Role.tier == "Basic" or Role.tier == "Free"
 
--- ===================================================================
 -- TEMA DAN KOMPONEN GUI
--- ===================================================================
+
 local Theme = {
 	bg = Color3.fromRGB(14, 15, 21),
 	headerBg = Color3.fromRGB(20, 21, 29),
 	yellow = Color3.fromRGB(255, 200, 46),
 	yellowDeep = Color3.fromRGB(240, 176, 24),
 	yellowSoft = Color3.fromRGB(54, 45, 22),
-	white = Color3.fromRGB(24, 26, 35), -- permukaan kartu
-	cream = Color3.fromRGB(34, 37, 49), -- baris di dalam kartu
+	white = Color3.fromRGB(24, 26, 35),
+	cream = Color3.fromRGB(34, 37, 49),
 	line = Color3.fromRGB(58, 62, 80),
 	text = Color3.fromRGB(240, 237, 228),
 	textMuted = Color3.fromRGB(152, 155, 174),
@@ -232,8 +190,8 @@ local Theme = {
 	danger = Color3.fromRGB(255, 96, 92),
 	dangerSoft = Color3.fromRGB(62, 30, 36),
 	snow = Color3.fromRGB(255, 255, 255),
-	onAccent = Color3.fromRGB(36, 27, 4), -- teks di atas warna emas
-	-- warna khusus minimap
+	onAccent = Color3.fromRGB(36, 27, 4),
+
 	mapBg = Color3.fromRGB(255, 252, 240),
 	mapWall = Color3.fromRGB(120, 92, 20),
 	mapPath = Color3.fromRGB(34, 112, 235),
@@ -250,12 +208,6 @@ local function hubConnect(sig, fn)
 	return c
 end
 
--- ===================================================================
--- ANTI KICK AFK (aktif otomatis saat script dijalankan, tanpa tombol)
--- Roblox mengeluarkan pemain yang diam ~20 menit. Player.Idled menyala saat pemain diam; VirtualUser
--- mengirim input palsu sehingga penghitung diam di klien di-reset. Ada pengulang cadangan tiap 5 menit
--- bila Idled tidak menyala di executor. Berhenti sendiri saat hub ditutup.
--- ===================================================================
 do
 	local VirtualUser
 	pcall(function() VirtualUser = game:GetService("VirtualUser") end)
@@ -302,7 +254,7 @@ UI.fx = FX
 do
 	local TweenService
 	pcall(function() TweenService = game:GetService("TweenService") end)
-	-- repeats ~= 0 berarti animasi hiasan berulang; kalau tween tidak tersedia, dilewati saja
+
 	function FX.tween(inst, secs, props, style, direction, repeats, reverses)
 		local ok = TweenService and pcall(function()
 			TweenService:Create(inst, TweenInfo.new(secs, style or Enum.EasingStyle.Quint,
@@ -323,18 +275,18 @@ do
 			ColorSequenceKeypoint.new(0, a), ColorSequenceKeypoint.new(0.5, b), ColorSequenceKeypoint.new(1, a),
 		})
 	end
-	-- garis tepi dengan kilau yang berputar
+
 	function FX.spinStroke(uiStroke, a, b, secs)
 		uiStroke.Color = Color3.new(1, 1, 1)
 		local gradient = make("UIGradient", { Color = sequence(a, b) }, uiStroke)
 		FX.tween(gradient, secs or 3, { Rotation = 360 }, Enum.EasingStyle.Linear, nil, -1)
 	end
-	-- kilau yang menyapu teks atau bidang
+
 	function FX.shimmer(inst, a, b, secs)
 		local gradient = make("UIGradient", { Color = sequence(a, b), Offset = Vector2.new(-1, 0) }, inst)
 		FX.tween(gradient, secs or 2.2, { Offset = Vector2.new(1, 0) }, Enum.EasingStyle.Linear, nil, -1)
 	end
-	-- cincin yang berdenyut keluar dari sebuah lingkaran
+
 	function FX.halo(parent, color, radius, secs, grow)
 		local ring = make("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1),
@@ -345,7 +297,7 @@ do
 		FX.tween(ring, secs or 1.5, { Size = UDim2.fromScale(grow or 1.45, grow or 1.45) }, Enum.EasingStyle.Quad, nil, -1)
 		FX.tween(line, secs or 1.5, { Transparency = 1 }, Enum.EasingStyle.Quad, nil, -1)
 	end
-	-- efek sorot, tekan, dan riak. Lapisan terpisah, jadi warna asli tombol tidak pernah ditimpa.
+
 	function FX.interactive(btn, radius)
 		btn.AutoButtonColor = false
 		btn.ClipsDescendants = true
@@ -401,7 +353,6 @@ local function viewport()
 	return 800, 400
 end
 
--- onTap dipanggil bila ditekan tanpa digeser
 local function makeDraggable(handle, target, onTap)
 	local dragInput, dragStart, startPos, moved
 	hubConnect(handle.InputBegan, function(input)
@@ -480,18 +431,15 @@ local logo = label(header, {
 	BackgroundTransparency = 0, BackgroundColor3 = Theme.cream, TextXAlignment = Enum.TextXAlignment.Center,
 })
 corner(logo, 15)
-logo.ClipsDescendants = false -- badge logo di bawah ini sengaja menjorok sedikit keluar lingkaran
--- ===== logo brand (gambar remote); kalau executor tidak mendukung writefile/
--- getcustomasset, atau unduhan gagal, chip ini tetap transparan (tanpa gambar)
--- dan tidak mengganggu apa pun yang sudah ada =====
+logo.ClipsDescendants = false
+
 local function loadRemoteImage(target, url)
 	task.spawn(function()
 		pcall(function()
 			if not (writefile and isfile and getcustomasset) then
 				error("executor tidak mendukung writefile/getcustomasset")
 			end
-			-- nama file ikut checksum dari url: kalau LOGO_URL diganti, file lama otomatis
-			-- tidak dipakai lagi (bukan ditimpa) dan logo baru diunduh ulang
+
 			local sum = 0
 			for i = 1, #url do sum = (sum * 31 + string.byte(url, i)) % 1000000007 end
 			local path = "jesthub_logo_" .. sum .. ".png"
@@ -512,10 +460,7 @@ local function loadRemoteImage(target, url)
 		end)
 	end)
 end
--- badge logo brand: lencana kecil bulat di pojok kanan-bawah lingkaran ikon tab,
--- BUKAN elemen header terpisah -- jadi tidak ada lagi dua ikon yang berebut
--- tempat di sebelah tombol minimize. Lingkaran ikon tab (logo di atas) tetap
--- berfungsi sama persis (ikonnya masih berganti 🎣/🧭/👤 sesuai tab aktif).
+
 local logoChip = make("ImageLabel", {
 	Position = UDim2.fromOffset(18, 18), Size = UDim2.fromOffset(16, 16), AnchorPoint = Vector2.new(0, 0),
 	BackgroundColor3 = Theme.headerBg, Image = "", ScaleType = Enum.ScaleType.Fit, ZIndex = 2,
@@ -544,14 +489,13 @@ local minBtn = headerButton("—", 100, Theme.cream, Theme.text)
 local maxBtn = headerButton("□", 68, Theme.cream, Theme.text)
 local closeBtn = headerButton("X", 36, Theme.danger, Theme.snow)
 
--- bar tab ringkas: tab lain hanya ikon, tab aktif melebar menampilkan namanya
 local tabBar = make("Frame", {
 	Position = UDim2.fromOffset(8, 52), Size = UDim2.new(1, -16, 0, 34), BackgroundColor3 = Theme.headerBg, BorderSizePixel = 0,
 }, window)
 corner(tabBar, 17)
 stroke(tabBar)
 padding(tabBar, 3, 3)
-local TAB_ACTIVE_WEIGHT = 2.6 -- lebar tab aktif dibanding tab ikon
+local TAB_ACTIVE_WEIGHT = 2.6
 local tabIndicator = make("Frame", {
 	Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 1,
 }, tabBar)
@@ -573,9 +517,9 @@ loadRemoteImage(bubbleLogo, LOGO_URL)
 
 local pages, activePage, tabCount = {}, nil, 0
 local maximized, restorePos, pendingPos = false, nil, nil
-local userW, userH, resizing = nil, nil, false -- ukuran pilihan pengguna dari pegangan resize
+local userW, userH, resizing = nil, nil, false
 local goalKey, animUntil = "", 0
-local resizeGrip -- dibuat di bawah
+local resizeGrip
 local function applyWindow()
 	local vw, vh = viewport()
 	local w, h, pos
@@ -590,7 +534,7 @@ local function applyWindow()
 			local content = activePage and activePage.layout.AbsoluteContentSize.Y or 200
 			h = math.min(content + 120, vh - 70)
 		else
-			return -- sedang dianimasikan: AbsoluteContentSize ikut terskala, jangan dipakai
+			return
 		end
 	end
 	h = math.max(h, 170)
@@ -608,7 +552,6 @@ local function applyWindow()
 	end
 end
 
--- posisi dan lebar memakai skala, jadi ikut menyesuaikan saat jendela diubah ukurannya
 local function layoutTabs(animate)
 	local total = #pages - 1 + TAB_ACTIVE_WEIGHT
 	local before = 0
@@ -688,7 +631,6 @@ function UI.page(icon, name)
 	return page
 end
 
--- gembok kecil di sudut tab untuk fitur yang tidak tersedia bagi role ini
 function UI.lockTab(page)
 	make("TextLabel", {
 		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -1, 0, 0), Size = UDim2.fromOffset(11, 11),
@@ -696,7 +638,6 @@ function UI.lockTab(page)
 	}, page.tab)
 end
 
--- kartu putih berjudul; komponen disusun di dalamnya
 function UI.card(page, title)
 	page.order += 1
 	local frame = make("Frame", {
@@ -725,7 +666,6 @@ function UI.button(card, text, kind, onTap)
 	return b
 end
 
--- sakelar geser; mengembalikan fungsi refresh yang membaca keadaan asli lewat get()
 function UI.toggle(card, text, get, onTap)
 	local row = UI.place(card, make("TextButton", {
 		Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Theme.cream, Text = "", BorderSizePixel = 0, AutoButtonColor = false,
@@ -765,7 +705,7 @@ function UI.toggle(card, text, get, onTap)
 	end)
 	return refresh, row
 end
--- baris "label  [-] [+]"
+
 function UI.stepper(card, text, onMinus, onPlus)
 	local row = UI.place(card, make("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = Theme.cream, BorderSizePixel = 0 }, nil))
 	corner(row, 8)
@@ -786,7 +726,7 @@ function UI.status(card, height)
 	padding(box, 8, 6)
 	return box
 end
--- kartu "fitur terkunci" bersama: pesan sesuai role + tombol salin username Discord (tanpa @)
+
 function UI.lockNotice(page, title)
 	local contact = "jestkidding_"
 	local card = UI.card(page, title)
@@ -813,8 +753,6 @@ function UI.setBadge(text)
 end
 UI.connect = hubConnect
 
--- sub-menu di dalam satu tab: deretan tombol di atas, tiap tombol membuka satu "sub-halaman" berisi kartu.
--- Sub-halaman dipakai persis seperti page biasa oleh UI.card/UI.place (punya .frame dan .order).
 function UI.subMenu(page, names)
 	page.order += 1
 	local bar = make("Frame", {
@@ -859,7 +797,7 @@ function UI.subMenu(page, names)
 	return subs
 end
 
-local switching = false -- mencegah ketukan ganda saat animasi berjalan
+local switching = false
 hubConnect(minBtn.Activated, function()
 	if switching then return end
 	switching = true
@@ -899,7 +837,6 @@ makeDraggable(bubble, bubble, function()
 	applyWindow()
 end)
 
--- pegangan resize di pojok kanan bawah: geser untuk ubah ukuran, ketuk untuk kembali otomatis
 resizeGrip = make("TextButton", {
 	AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -2, 1, -1), Size = UDim2.fromOffset(34, 19),
 	BackgroundColor3 = Theme.cream, Text = "◢", TextSize = 12, Font = Enum.Font.GothamBold,
@@ -942,7 +879,6 @@ do
 	end)
 end
 
--- layar pembuka, lalu jendela muncul
 do
 	window.Visible = false
 	local splash = make("Frame", {
@@ -1006,7 +942,7 @@ local miscPage = UI.page("🧰", "Misc")
 local miscSubs = UI.subMenu(miscPage, { "Graphic", "Name Tag" })
 local gfxSub, tagSub = miscSubs[1], miscSubs[2]
 local profilePage = UI.page("👤", "Profil")
--- tab khusus Owner. Fitur Owner baru: tambahkan namanya di daftar subMenu, lalu pakai ownerSubs[n].
+
 local rolePage
 if Role.tier == "Owner" then
 	local ownerPage = UI.page("👑", "Owner Only")
@@ -1014,9 +950,8 @@ if Role.tier == "Owner" then
 	rolePage = ownerSubs[1]
 end
 
--- ===================================================================
 -- FITUR MANCING
--- ===================================================================
+
 local function startFishing(UI, page)
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
@@ -1051,7 +986,7 @@ do
 	end
 	pcall(function() Charm = require(RS:WaitForChild("Packages", 5):WaitForChild("Charm", 5)) end)
 end
--- modul yang dipakai AutoPilot untuk syarat melempar (opsional)
+
 local HotbarStore, HotbarRules, HUDStore, Fun, AutoFishRules, FightPlay, FightRules, FightBot
 pcall(function() FightPlay = require(RS.Shared.Modules.FightPlay) end)
 pcall(function() FightRules = require(RS.Shared.Modules.FightRules) end)
@@ -1065,37 +1000,37 @@ pcall(function() Fun = require(RS.Shared.Modules.Admin.Fun) end)
 local OPT = {
 	TickSecs = 0.5,
 	ThresholdDefault = 20,
-	BagMaxFallback = 100,     -- dipakai hanya bila FishingStore.capacity() belum terbaca
-	SellCooldown = 15,        -- detik antar percobaan jual
-	SellFailCooldown = 60,    -- detik setelah jual gagal
-	FavSettle = 1.2,          -- tunggu setelah favorit sebelum menjual (batch kirim 0.35 detik)
-	TeleportSettle = 0.6,     -- tunggu setelah teleport sebelum mengirim jual
+	BagMaxFallback = 100,
+	SellCooldown = 15,
+	SellFailCooldown = 60,
+	FavSettle = 1.2,
+	TeleportSettle = 0.6,
 	SaleTimeout = 6,
-	IdleTimeout = 25,         -- tunggu pancing idle sebelum teleport jual
-	HoldAfterStop = 8,        -- jangan paksa auto lagi sekian detik setelah server menghentikan (full/land/fly)
-	AutoIdleWarn = 25,        -- peringatan jika auto ON tapi tidak ada aktivitas
-	EquipEvery = 3,           -- detik antar percobaan equip pancing
-	StuckStage = 75,          -- detik stage non-idle tanpa kegiatan sebelum direset (anti-macet)
-	SellerTag = "FishSeller", -- dari Seller.luau
-	AtSellerWait = 2.5,       -- tunggu Store.atSeller menjadi true setelah teleport
-	WorkerTimeout = 6,        -- detik tanpa detak sebelum worker dimulai ulang
-	ReactMin = 0.10, ReactMax = 0.18, -- reaksi menjawab panah (detik); dibatasi agar tetap Perfect
-	TapRateMin = 8.5, TapRateMax = 10.5, TapRateBehind = 11, -- tap/detik (server menolak > FightRules.TAP_MAX = 12)
+	IdleTimeout = 25,
+	HoldAfterStop = 8,
+	AutoIdleWarn = 25,
+	EquipEvery = 3,
+	StuckStage = 75,
+	SellerTag = "FishSeller",
+	AtSellerWait = 2.5,
+	WorkerTimeout = 6,
+	ReactMin = 0.10, ReactMax = 0.18,
+	TapRateMin = 8.5, TapRateMax = 10.5, TapRateBehind = 11,
 	TapStartMin = 0.25, TapStartMax = 0.4,
-	StrikeMargin = 0.06,      -- jarak aman dari tepi zona Perfect (detik pada sweep)
-	FarCooldown = 600,        -- detik berhenti mencoba jual di tempat setelah server menolak 'far'
-	FarMoveRetry = 25,        -- coba lagi bila pemain sudah berpindah sejauh ini sejak ditolak 'far'
-	LockPosTol = 0.35,        -- geser horizontal (stud) sebelum dikembalikan
-	LockYawTol = math.rad(2), -- selisih arah badan sebelum dikembalikan
-	LockResetDist = 15,       -- perpindahan sejauh ini dianggap teleport/dipindah game: simpan titik baru
-	LockResume = 0.35,        -- detik setelah joystick dilepas sebelum titik baru disimpan
-	ReturnGuard = 3,          -- detik setelah teleport jual: titik pancing dipaksa, tidak diganti
-	SellDepths = { 2.5, 1.5 },  -- stud di bawah kaki penjual (titik tengah badan); dicoba berurutan bila 'far'
-	SellSurfaceFallback = false, -- true: bila bawah tanah ditolak 'far', coba di permukaan (terlihat orang lain)
-	UnderWait = 1.5,          -- tunggu Store.atSeller di bawah tanah; jual tetap dikirim walau tidak menjadi true
-	UnsitTimeout = 2,         -- tunggu lepas dari kursi
-	ResitTimeout = 6,         -- batas mencoba duduk kembali (kursi punya jeda sebelum bisa diduduki lagi)
-	CastPower = 1,            -- target power lemparan saat auto (CastRules: zona Perfect mulai 0.9)
+	StrikeMargin = 0.06,
+	FarCooldown = 600,
+	FarMoveRetry = 25,
+	LockPosTol = 0.35,
+	LockYawTol = math.rad(2),
+	LockResetDist = 15,
+	LockResume = 0.35,
+	ReturnGuard = 3,
+	SellDepths = { 2.5, 1.5 },
+	SellSurfaceFallback = false,
+	UnderWait = 1.5,
+	UnsitTimeout = 2,
+	ResitTimeout = 6,
+	CastPower = 1,
 }
 
 local S = {
@@ -1181,8 +1116,7 @@ local function parseThreshold(text, max)
 	if not n or n < 1 then return nil end
 	return math.min(n, max)
 end
--- Batas dihitung dari seluruh ikan di tas, termasuk ikan favorit.
--- Ikan favorit tidak dijual; cukup pastikan ada ikan non-favorit untuk dijual.
+
 local function shouldSell(total, sellable, threshold)
 	return total >= threshold and sellable > 0
 end
@@ -1196,7 +1130,7 @@ do
 		end
 	end)
 	if not ok or #list == 0 then
-		-- cadangan: kumpulkan dari spesies
+
 		local seen = {}
 		pcall(function()
 			for _, sp in Fish.list() do
@@ -1207,7 +1141,7 @@ do
 			end
 		end)
 	end
-	table.sort(list, function(a, b) return a.idx > b.idx end) -- indeks lebih tinggi = lebih langka (lihat FishRules.ordered)
+	table.sort(list, function(a, b) return a.idx > b.idx end)
 	S.rarities = list
 	for _, r in ipairs(list) do
 		local okR, info = pcall(Fish.rarity, r.name)
@@ -1273,7 +1207,7 @@ do
 		Service.autoState = function(self, enabled, reason)
 			if S.fishOn and enabled ~= true and type(reason) == "string" then
 				if reason == "day" or reason == "locked" then
-					return -- penolakan jam/pass dari server diabaikan
+					return
 				end
 				S.holdUntil = os.clock() + OPT.HoldAfterStop
 				S.holdReason = reason
@@ -1282,7 +1216,7 @@ do
 		end
 	end
 end
--- Menyalakan/mematikan auto lewat handler game (atom auto + Angler.still + pose), tanpa menghubungi server.
+
 local function autoOn(on)
 	if Service and origAutoState then
 		if safe("autoState", origAutoState, Service, on, nil) then return end
@@ -1334,13 +1268,9 @@ local function castBlocker()
 end
 
 -- ===== lemparan Perfect (aktif otomatis bersama auto pancing) =====
--- CastRules.heldFor(power) = lama tombol ditahan untuk mencapai power itu. Selama auto, permintaan power berapa pun
--- dijawab dengan lama tahan untuk CastPower. BELUM TERBUKTI bahwa AutoPilot memakai fungsi ini (sumbernya belum ada),
--- karena itu pemakaiannya dihitung dan ditampilkan di status. reach() hanya diamati, tidak diubah.
+
 local Cast = { method = nil, why = nil, calls = 0, asked = nil, reachPower = nil, restores = {} }
--- gerbang role: untuk Basic, CastRules.heldFor TIDAK dipasangi pembungkus sama
--- sekali, jadi lemparan jatuh ke power bawaan game (acak sesuai timing pemain/
--- auto), bukan dipaksa Perfect. Premium/Owner tetap dapat lemparan Perfect.
+
 if Role.limited then
 	warn("[FishAuto] role " .. Role.tier .. ": lemparan Perfect tidak dipasang (acak seperti bawaan game)")
 elseif true then
@@ -1351,7 +1281,6 @@ elseif true then
 		assert(type(peakHeld) == "number" and peakHeld == peakHeld and peakHeld > 0, "heldFor memberi nilai tidak wajar")
 		assert(CastRules.zone(CastRules.power(peakHeld)).name == "Perfect", "CastPower tidak jatuh di zona Perfect")
 
-		-- pasang pembungkus: tabel biasa, tabel beku (setreadonly), atau hookfunction
 		local function install(name, build)
 			local original = CastRules[name]
 			local frozen = table.isfrozen ~= nil and table.isfrozen(CastRules)
@@ -1371,7 +1300,7 @@ elseif true then
 			end
 			assert(hookfunction, "executor tidak punya setreadonly maupun hookfunction")
 			local call = original
-			-- setelah hub ditutup pembungkus hanya meneruskan, jadi hook aman dibiarkan terpasang
+
 			local old = hookfunction(original, build(function(...) return call(...) end))
 			assert(type(old) == "function", "hookfunction tidak mengembalikan fungsi asli")
 			call = old
@@ -1445,13 +1374,13 @@ local function userMoving(hum)
 		local ok, m = pcall(function() return c:GetMoveVector().Magnitude end)
 		if ok and m > 0.1 then return true end
 	end
-	-- cadangan: MoveDirection hanya dipercaya saat idle (saat minigame bisa berasal dari game)
+
 	return peek(Store.stage) == "idle" and peek(Store.play) == nil and hum.MoveDirection.Magnitude > 0.1
 end
 local function lockFrame()
 	if not S.fishOn then return end
 	-- Lock tetap menyimpan anchor, tetapi tidak mengoreksi posisi selama seluruh transaksi Auto Sell.
-	-- Ini mencegah Heartbeat lock menarik karakter kembali saat teleport ke penjual atau pulang.
+
 	if S.tripBusy or S.tripMoving then restoreAutoRotate() return end
 	local ch = lp.Character
 	local hum = ch and ch:FindFirstChildOfClass("Humanoid")
@@ -1480,7 +1409,7 @@ local function lockFrame()
 	end
 	hum.AutoRotate = false
 	if dist > OPT.LockPosTol or angle > OPT.LockYawTol then
-		local pos = Vector3.new(a.pos.X, root.Position.Y, a.pos.Z) -- tinggi mengikuti fisika
+		local pos = Vector3.new(a.pos.X, root.Position.Y, a.pos.Z)
 		root.CFrame = CFrame.lookAt(pos, pos + a.look)
 		local vel = root.AssemblyLinearVelocity
 		root.AssemblyLinearVelocity = Vector3.new(0, vel.Y, 0)
@@ -1499,7 +1428,7 @@ local function nudgeAfter()
 	return math.max(8, first + recast + 4)
 end
 local function resetFishing(why)
-	-- meniru FishingServiceClient.rest(): atom play -> nil, stage -> idle
+
 	safe("play", Store.play, nil)
 	safe("stage", Store.stage, "idle")
 	S.msg = "Pancing di-reset (" .. why .. ")"
@@ -1517,24 +1446,24 @@ local function fishTick()
 		S.idleSince = now
 		return
 	end
-	if S.fightActive then return end -- auto sengaja dimatikan selama minigame (pemain Perfect memegang kendali)
+	if S.fightActive then return end
 	if now < S.holdUntil or not alive() then return end
 	local cap = capacity()
 	if cap > 0 and n >= cap then
 		S.holdReason = "full"
 		return
 	end
-	-- nyalakan auto bila mati (cegah penolakan server / mati di tengah jalan)
+
 	if not peek(Store.auto) then
 		autoOn(true)
 		S.lastActivity, S.idleSince = now, now
 	end
-	-- pegang pancing
+
 	if S.equipOn and stage == "idle" and HotbarStore and not holdingRod() and now - S.lastEquip >= OPT.EquipEvery then
 		S.lastEquip = now
 		equipRod()
 	end
-	-- AutoPilot hanya bereaksi pada perubahan atom; bila idle terlalu lama padahal syarat terpenuhi, picu ulang
+
 	if stage == "idle" and not playing and castBlocker() == nil and now - S.idleSince > nudgeAfter() then
 		S.nudges += 1
 		S.idleSince = now
@@ -1543,7 +1472,7 @@ local function fishTick()
 		if S.alive and S.fishOn then autoOn(true) end
 		return
 	end
-	-- anti-macet: stage bukan idle terlalu lama tanpa minigame/aktivitas
+
 	if S.stuckOn and stage ~= "idle" and not playing and now - S.lastActivity > OPT.StuckStage then
 		S.lastActivity = now
 		resetFishing("macet di stage " .. tostring(stage))
@@ -1559,10 +1488,10 @@ local function setFish(on)
 	releaseLock()
 	if on then
 		Lock.movedAt = -1e9
-		captureAnchor() -- arah saat tombol ditekan = arah ke air
-		-- mulai bersih: matikan dulu lalu nyalakan, agar efek AutoPilot dihitung ulang
+		captureAnchor()
+
 		autoOn(false)
-		if not S.fishOn then return end -- dimatikan lagi selagi handler game masih menunggu
+		if not S.fishOn then return end
 		autoOn(true)
 		if S.equipOn and HotbarStore and not holdingRod() then S.lastEquip = os.clock(); equipRod() end
 	else
@@ -1571,9 +1500,7 @@ local function setFish(on)
 end
 
 -- ===== minigame Perfect =====
--- FightDriver menjalankan bot bawaan (FightBot) hanya bila Store.auto() == true; bot itu sengaja tidak selalu
--- Perfect. Selama minigame kita matikan atom auto (bot diam, input manual Store.strike/steer/tap aktif) dan
--- memainkan fight lewat input manual yang sama. Setelah selesai auto dinyalakan kembali.
+
 local P = {}
 local function rnd(a, b) return a + (b - a) * math.random() end
 local function endFight(reason)
@@ -1593,9 +1520,9 @@ end
 local function newPlan(st)
 	local plan = { st = st }
 	local zones = FightRules.zones(st.fight.strike)
-	local from = zones[#zones - 1].to                -- awal zona Perfect pada sweep (0..1)
+	local from = zones[#zones - 1].to
 	local lo = math.min(from + OPT.StrikeMargin, 0.97)
-	plan.strikeEl = rnd(lo, 0.99)                    -- sweep(el) = el untuk el <= 1 (naik)
+	plan.strikeEl = rnd(lo, 0.99)
 	local window = st.fight.window or 0.55
 	local hi = math.min(OPT.ReactMax, window * FightRules.PERFECT_PART - 0.06)
 	plan.rMax = math.max(hi, 0.04)
@@ -1617,7 +1544,7 @@ local function perfectFrame()
 		local a = st.arrow
 		if a and not a.answered then
 			if P.arrow ~= a then P.arrow = a; P.delay = rnd(P.rMin, P.rMax) end
-			if now >= a.at + P.delay then Store.steer(a.dir) end   -- a.at ikut bergeser bila ada hitch
+			if now >= a.at + P.delay then Store.steer(a.dir) end
 		end
 	elseif phase == "tarik" then
 		if P.tarikAt ~= st.tarikAt then
@@ -1652,7 +1579,7 @@ do
 				S.fightActive = true
 				S.fightStart = os.clock()
 				P = {}
-				safe("auto", Store.auto, false) -- bot bawaan diam; input manual aktif
+				safe("auto", Store.auto, false)
 			end
 			return origFightStart(...)
 		end
@@ -1706,7 +1633,7 @@ local function sellerInstance(rootPos)
 	end
 	return best
 end
--- titik tepat di telapak kaki penjual
+
 local function sellerFeet(inst)
 	local ok, feet = pcall(function()
 		local pos, bottom, height
@@ -1718,7 +1645,7 @@ local function sellerFeet(inst)
 			pos, height = inst:GetPivot().Position, size.Y
 			bottom = cf.Position.Y - height / 2
 		end
-		if height > 20 then bottom = pos.Y - 3 end -- bukan seukuran NPC (zona/model besar)
+		if height > 20 then bottom = pos.Y - 3 end
 		return Vector3.new(pos.X, bottom, pos.Z)
 	end)
 	return ok and feet or nil
@@ -1738,8 +1665,6 @@ local function sellSpots(rootPos)
 	return spots
 end
 
--- menahan badan di satu titik: tanpa tabrakan agar tidak didorong keluar tanah. Tidak memakai Anchored
--- supaya posisi tetap dikirim ke server.
 local Hold = { conns = {}, parts = {}, target = nil, char = nil }
 local function holdStep()
 	local ch = lp.Character
@@ -1797,7 +1722,7 @@ local function sitAgain(seat, hum, home)
 		if not seat.Parent or (seat.Occupant and seat.Occupant ~= hum) then return false end
 		local root = getRoot()
 		if root and not hum.SeatPart then
-			root.CFrame = home + Vector3.new(0, 1, 0) -- jatuh ke dudukan agar sentuhan memicu duduk
+			root.CFrame = home + Vector3.new(0, 1, 0)
 			pcall(function() seat:Sit(hum) end)
 		end
 		task.wait(0.6)
@@ -1805,10 +1730,9 @@ local function sitAgain(seat, hum, home)
 	return hum.SeatPart == seat
 end
 
--- Teleport singkat (HANYA bila diizinkan): pindah ke penjual, jual, kembali ke titik pancing.
 local function sellTeleport()
 	if not S.alive or S.tripBusy or not getRoot() or not alive() then return false end
-	-- Cek sebelum memulai perjalanan agar tidak teleport jika semua ikan favorit.
+
 	if #sellableList() == 0 then
 		S.msg = "Tidak ada ikan yang bisa dijual (semua favorit)"
 		S.cooldownUntil = os.clock() + OPT.SellCooldown
@@ -1824,7 +1748,7 @@ local function sellTeleport()
 			S.msg = "Teleport jual dibatalkan: pancing sedang berjalan"
 			return
 		end
-		-- Periksa ulang setelah menunggu; status favorit bisa berubah selama menunggu.
+
 		if #sellableList() == 0 then
 			S.msg = "Teleport dibatalkan: semua ikan favorit"
 			return
@@ -1834,7 +1758,7 @@ local function sellTeleport()
 		if not (S.alive and root and hum and alive() and lp.Character == tripChar) then return end
 		local spots = sellSpots(root.Position)
 		if #spots == 0 then S.msg = "Lokasi penjual belum diketahui" return end
-		-- pulang ke titik yang dikunci (posisi + arah ke air); bila duduk, ke posisi duduk
+
 		local back
 		local a = Lock.anchor
 		seat = hum.SeatPart
@@ -1875,7 +1799,7 @@ local function sellTeleport()
 			task.wait(OPT.TeleportSettle)
 			waitUntil(atSeller, spot.under and OPT.UnderWait or OPT.AtSellerWait)
 			if not (S.alive and alive() and lp.Character == tripChar) then return end
-			if i == 1 and favoritePass() > 0 then task.wait(OPT.FavSettle) end -- ikan terakhir ikut dilindungi
+			if i == 1 and favoritePass() > 0 then task.wait(OPT.FavSettle) end
 			if not S.alive then return end
 			if #sellableList() == 0 then S.msg = "Tidak ada ikan yang bisa dijual (semua favorit)" return end
 			local beforeId = currentSaleId()
@@ -1897,7 +1821,7 @@ local function sellTeleport()
 		S.msg = "Jual (teleport) gagal: " .. tostring(result and result.why or "tanpa balasan")
 	end)
 	if not ok then lastErr = "sellTeleport: " .. tostring(err); S.errCount += 1 end
-	-- selalu pulang, juga bila terjadi error di tengah jalan (kecuali karakter mati / diganti)
+
 	if S.goHome then
 		S.goHome()
 		task.wait(OPT.TeleportSettle)
@@ -1918,7 +1842,6 @@ local function sellTeleport()
 	return true
 end
 
--- Jual dari tempat berdiri (tanpa teleport, auto pancing tidak dihentikan).
 local function sellInPlace()
 	if S.sellBusy or S.tripBusy then return end
 	S.sellBusy = true
@@ -1969,8 +1892,8 @@ local function sellInPlace()
 end
 
 local function sellTick()
-	-- catat lokasi saat berdiri di dekat penjual (cadangan untuk mode teleport)
-	if atSeller() and not S.tripBusy then -- posisi bawah tanah tidak boleh tercatat
+
+	if atSeller() and not S.tripBusy then
 		local root = getRoot()
 		if root then S.sellerSeen = root.CFrame end
 	end
@@ -1978,12 +1901,12 @@ local function sellTick()
 	local now = os.clock()
 	if now < S.cooldownUntil or now - S.lastTrip < OPT.SellCooldown then return end
 	if now < S.farUntil and S.farPos then
-		-- sudah berpindah jauh sejak ditolak 'far': boleh dicoba lagi
+
 		local rt = getRoot()
 		if rt and (rt.Position - S.farPos).Magnitude > OPT.FarMoveRetry then S.farUntil = 0 end
 	end
-	if now < S.farUntil and not atSeller() and not S.allowTeleport then return end -- 'far' tanpa izin teleport: tunggu
-	S.threshold = math.clamp(S.wanted, 1, maxBag()) -- ikut berubah bila kapasitas tas berubah
+	if now < S.farUntil and not atSeller() and not S.allowTeleport then return end
+	S.threshold = math.clamp(S.wanted, 1, maxBag())
 	local totalFish = #bagList()
 	local sellableFish = #sellableList()
 	if shouldSell(totalFish, sellableFish, S.threshold) then
@@ -1996,7 +1919,7 @@ local Theme = UI.theme
 local toggleRefreshers = {}
 local function addToggle(card, text, get, set)
 	toggleRefreshers[#toggleRefreshers + 1] = UI.toggle(card, text, get, function()
-		task.spawn(safe, text, set, not get()) -- handler game bisa menunggu lama; tampilan tidak ikut tertahan
+		task.spawn(safe, text, set, not get())
 	end)
 end
 local function addButton(card, text, kind, fn)
@@ -2006,8 +1929,7 @@ end
 local mainCard = UI.card(page, "AUTO PANCING")
 addToggle(mainCard, "Auto pancing", function() return S.fishOn end, setFish)
 
--- ----- ISI TAS (hanya tampilan; logika jual tidak membaca bagian ini) -----
-local INV_REFRESH = 0.15 -- detik
+local INV_REFRESH = 0.15
 local function inventoryStats(list)
 	local st = { slots = #list, favorite = 0, sellable = 0, rarity = {} }
 	for _, e in ipairs(list) do
@@ -2121,9 +2043,6 @@ connect(RunService.Heartbeat, function()
 end)
 safe("tas", refreshBag)
 
--- ===== gerbang role: untuk Basic, modul Auto Favorit & Auto Jual TIDAK PERNAH
--- dibangun (tidak ada toggle, tidak ada loop baca threshold, tidak ada tombol
--- jual manual). Auto Pancing di atas sama sekali tidak digerbangi. =====
 local refreshRarity, refreshThr
 if Role.limited then
 	UI.lockNotice(page, "FAVORIT & JUAL TERKUNCI")
@@ -2220,7 +2139,6 @@ end
 
 -- ===== loop utama =====
 
--- ===== worker terpisah + supervisor (satu kegagalan tidak mematikan fitur lain) =====
 local workers = {}
 local function spawnWorker(w)
 	w.beat = os.clock()
@@ -2241,7 +2159,7 @@ local function addWorker(name, interval, fn)
 	return w
 end
 local function restartWorker(w)
-	w.gen += 1                       -- thread lama berhenti sendiri di iterasi berikutnya
+	w.gen += 1
 	w.myGen = w.gen
 	if w.thread and task.cancel then pcall(task.cancel, w.thread) end
 	spawnWorker(w)
@@ -2258,8 +2176,7 @@ local function counts()
 	S.counts = c
 end
 env.FishAutoWorkers = workers
--- gerbang role, lapis kedua: untuk Basic, loop fav/jual tidak pernah dijadwalkan
--- sama sekali, terlepas dari nilai S.favOn/S.sellOn kapan pun itu diubah.
+
 if not Role.limited then
 	addWorker("fav", OPT.TickSecs, function()
 		if S.favOn then favoritePass() end
@@ -2274,7 +2191,7 @@ addWorker("ui", OPT.TickSecs, function()
 	for _, refresh in ipairs(toggleRefreshers) do safe("toggle", refresh) end
 	safe("rarity", refreshRarity)
 	safe("thr", refreshThr)
-	if S.msg ~= S.loggedMsg then -- tanpa kotak status: pesan jual/kursi tetap bisa dibaca di console
+	if S.msg ~= S.loggedMsg then
 		S.loggedMsg = S.msg
 		print("[FishAuto] " .. S.msg)
 	end
@@ -2297,7 +2214,7 @@ env.FishAutoCleanup = function()
 	pcall(function() RunService:UnbindFromRenderStep("FishAutoPerfect") end)
 	S.fightActive = false
 	if S.fishOn then pcall(autoOn, false) end
-	if S.goHome then pcall(S.goHome) end -- ditutup saat masih di bawah tanah
+	if S.goHome then pcall(S.goHome) end
 	releaseLock()
 	if Service and origAutoState then Service.autoState = origAutoState end
 	if FightDriver and origFightStart then FightDriver.start = origFightStart end
@@ -2309,12 +2226,8 @@ S.msg = "Siap."
 return true
 end
 
--- ===================================================================
 -- FITUR LABIRIN
--- Seed labirin sekarang memakai kunci rahasia server, jadi labirin TIDAK
--- bisa dibuat ulang di klien. Peta dibangun dari sel yang dikirim server
--- (paket "seen"), ditambah jejak jalan pemain.
--- ===================================================================
+
 local function startMaze(UI, page)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -2325,13 +2238,11 @@ local Lighting = game:GetService("Lighting")
 local lp = Players.LocalPlayer
 local env = (getgenv and getgenv()) or _G
 
--- ===== gerbang role: untuk selain Premium/Owner, modul Labirin TIDAK PERNAH dibangun =====
 if Role.tier ~= "Premium" and Role.tier ~= "Owner" then
 	UI.lockNotice(page, "LABIRIN TERKUNCI")
 	return true
 end
 
--- ===== bersihkan instance lama (script ini dan script versi pertama) =====
 if env.MazeNavCleanup then pcall(env.MazeNavCleanup) end
 if env.MazeHelperCleanup then pcall(env.MazeHelperCleanup) end
 do
@@ -2355,11 +2266,11 @@ end
 
 local OPT = {
 	MapSmall = 170, MapLarge = 320,
-	ShowFootprints = false, -- true: sel yang sudah dilewati ditandai di minimap
-	HeadBehind = 0.5, -- bagian sel di belakang pusat sel yang masih boleh jadi awal jalur
+	ShowFootprints = false,
+	HeadBehind = 0.5,
 	ZoomStart = 3,
 	ThirdZoom = 12,
-	ScanSecs = 3, -- jeda antar pencarian data peta game lewat getgc (hanya sampai ketemu)
+	ScanSecs = 3,
 	BrightAmbient = Color3.fromRGB(215, 215, 225),
 	PathColor = Color3.fromRGB(0, 255, 255),
 	VisitedColor = Color3.fromRGB(255, 196, 0),
@@ -2367,11 +2278,10 @@ local OPT = {
 	ExitColor = Color3.fromRGB(80, 255, 120),
 	PocongColor = Color3.fromRGB(255, 40, 40),
 	PlayerColor = Color3.fromRGB(255, 255, 255),
-	ChaseColor = Color3.fromRGB(255, 204, 0), -- jalur ke pemain yang disusul (kuning); jalur utama tetap biru
-	PocongWarn = 40, -- stud
+	ChaseColor = Color3.fromRGB(255, 204, 0),
+	PocongWarn = 40,
 }
 
--- ===== modul game (dibaca langsung, jadi ukuran/origin selalu mengikuti build) =====
 local Cfg, Rules, Sight, loadError
 do
 	local ok, err = pcall(function()
@@ -2397,9 +2307,9 @@ local function makeBrain(Rules, Sight, Cfg)
 	local B = {}
 	local SIZE = Cfg.SIZE
 	local COUNT = SIZE * SIZE
-	local DIRS = { { -1, 0, 1 }, { 1, 0, 2 }, { 0, -1, 4 }, { 0, 1, 8 } } -- sama dengan Sight.SIDE
+	local DIRS = { { -1, 0, 1 }, { 1, 0, 2 }, { 0, -1, 4 }, { 0, 1, 8 } }
 	local UNKNOWN_COST = 3
-	local DEPTH_BIAS = 0.5 -- seberapa kuat jelajah mengutamakan sel yang jauh dari pintu
+	local DEPTH_BIAS = 0.5
 
 	function B.idx(x, y) return x + y * SIZE + 1 end
 	function B.xy(i) return (i - 1) % SIZE, (i - 1) // SIZE end
@@ -2418,8 +2328,6 @@ local function makeBrain(Rules, Sight, Cfg)
 		return { edge = {}, solid = {}, cell = {}, things = {}, version = 0, cells = 0, dirty = {} }
 	end
 
-	-- solid = berasal dari data server; jejak pemain tidak boleh menimpanya.
-	-- Mengembalikan false bila data server bertentangan dengan data server sebelumnya (labirin lain).
 	function B.setEdge(map, a, b, open, fromServer)
 		local k = B.edgeKey(a, b)
 		if map.solid[k] and not fromServer then return true end
@@ -2457,7 +2365,6 @@ local function makeBrain(Rules, Sight, Cfg)
 		end
 	end
 
-	-- view = { maze, known } milik game (MazeSight.view)
 	function B.learnView(map, view, things)
 		local fine = true
 		for i, v in view.known do
@@ -2472,7 +2379,6 @@ local function makeBrain(Rules, Sight, Cfg)
 		return fine
 	end
 
-	-- BFS hanya lewat bukaan yang sudah pasti
 	function B.flood(map, from)
 		local dist, prev, queue = { [from] = 0 }, {}, { from }
 		local head = 1
@@ -2498,7 +2404,6 @@ local function makeBrain(Rules, Sight, Cfg)
 		return out
 	end
 
-	-- rute optimis: sisi belum diketahui dianggap bisa dilewati dengan biaya lebih mahal
 	function B.hopeful(map, from, goal)
 		local cost, prev, done = { [from] = 0 }, {}, {}
 		local buckets, level, pending = { [0] = { from } }, 0, 1
@@ -2537,8 +2442,6 @@ local function makeBrain(Rules, Sight, Cfg)
 		return nil
 	end
 
-	-- Hasil: { path = {idx...}, complete = bool, mode = "exact"|"toward"|"explore"|"none", frontier = idx? }
-	-- path HANYA berisi bukaan yang sudah pasti, jadi garisnya tidak pernah menembus dinding.
 	function B.plan(map, from, goal, keep)
 		local dist, prev, order = B.flood(map, from)
 		if goal then
@@ -2555,11 +2458,11 @@ local function makeBrain(Rules, Sight, Cfg)
 				return { path = path, complete = false, mode = "toward", remain = #guess - #path }
 			end
 		end
-		-- jelajah: sel tepi terdekat, diutamakan yang makin jauh dari pintu (exit = titik terjauh dari pintu)
+
 		local depth = B.flood(map, B.idx(Cfg.DOOR.x, Cfg.DOOR.y))
 		local best, bestScore, keepScore
 		for _, i in order do
-			-- server baru mengirim isi sel (termasuk bola) setelah sel itu terlihat
+
 			if i ~= from and not map.cell[i] then
 				local score = dist[i] - DEPTH_BIAS * (depth[i] or 0)
 				if i == keep then keepScore = score end
@@ -2571,7 +2474,6 @@ local function makeBrain(Rules, Sight, Cfg)
 		return { path = unwind(prev, from, best), complete = false, mode = "explore", frontier = best }
 	end
 
-	-- daftar sel -> titik belok saja (untuk digambar)
 	function B.corners(path)
 		local pts = {}
 		for k, i in ipairs(path) do
@@ -2585,7 +2487,6 @@ local function makeBrain(Rules, Sight, Cfg)
 		return pts
 	end
 
-	-- wadah peta milik MazeServiceClient: { [round % 256] = { view, things, slices } }
 	function B.isRecord(r)
 		if type(r) ~= "table" then return false end
 		local view = rawget(r, "view")
@@ -2600,13 +2501,12 @@ local function makeBrain(Rules, Sight, Cfg)
 		if type(k) ~= "number" or k < 0 or k > 255 or k % 1 ~= 0 then return false end
 		return B.isRecord(v)
 	end
-	-- hanya ronde berjalan: tabel ronde lama tidak boleh masuk ke peta baru
+
 	function B.pickRecord(container, round)
 		local r = rawget(container, round % 256)
 		return B.isRecord(r) and r or nil
 	end
 
-	-- paket "seen" mentah; ditolak bila panjang/ronde tidak cocok persis
 	function B.readPacket(buf, round)
 		local ok, msg = pcall(Sight.unpack, buf)
 		if not ok or not msg then return nil end
@@ -2630,7 +2530,6 @@ local function cellCenter(cx, cy)
 	return cx * PITCH + half, cy * PITCH + half
 end
 
--- kind bola: 0 = bola EXIT, 1.. = indeks Cfg.SPIRITS (dari claimBall di MazeServiceClient)
 local TARGETS = { { name = "EXIT", kind = 0, color = OPT.ExitColor } }
 for i, def in ipairs(Cfg.SPIRITS) do
 	TARGETS[#TARGETS + 1] = { name = def.name, kind = i, color = def.core }
@@ -2644,11 +2543,11 @@ local S = {
 	lastErr = nil, early = {},
 	container = nil, lastScan = -1e9, scans = 0, packets = 0, hookCalls = 0, remoteName = nil,
 	chase = nil, chaseList = {}, chaseLines = {}, chaseHead = nil, chasePts = nil, chaseKey = nil, statusExtra = 0,
-	last = {}, -- sel terakhir tiap pemain: { i, t }
+	last = {},
 	pocongs = {}, nearestPocong = nil,
 }
 local opt = {
-	nav = false, -- sakelar utama: semua fitur navigasi diam sampai dinyalakan
+	nav = false,
 	minimap = true, big = false, follow = true, path = true, pocong = true,
 	beacons = true, learnOthers = true, bright = false, third = false,
 }
@@ -2722,7 +2621,6 @@ local function makeDraggable(handle, target)
 	end)
 end
 
--- Minimap: kartu berisi judul (bisa digeser), holder (peta, clip) dan statusBar di bawahnya
 local MAP_HEAD, MAP_PAD, STATUS_H = 26, 6, 66
 local mapPx = OPT.MapSmall
 local mapBox = make("Frame", {
@@ -2781,12 +2679,11 @@ local function pip(parent, cx, cz, px, color, round)
 		Size = UDim2.fromOffset(px, px), BackgroundColor3 = color, BorderSizePixel = 0,
 	}, parent)
 	make("UICorner", { CornerRadius = round and UDim.new(1, 0) or UDim.new(0, 2) }, f)
-	make("UIStroke", { Color = Theme.onAccent, Thickness = 1 }, f) -- agar warna terang tetap terlihat di peta putih
+	make("UIStroke", { Color = Theme.onAccent, Thickness = 1 }, f)
 	return f
 end
 local function clearLayer(l) for _, c in ipairs(l:GetChildren()) do c:Destroy() end end
 
--- ===== dinding di minimap: hanya yang sudah diketahui, diperbarui bertahap =====
 local wallFrames = {}
 local function drawBorder()
 	local full = SIZE * PITCH + WALL
@@ -2830,7 +2727,7 @@ local function updateWalls()
 end
 
 -- ===== jalur, jejak, tanda =====
--- awal segmen pertama = proyeksi pemain pada segmen itu, sehingga bagian di belakang kaki hilang
+
 local function headStart(ax, az, bx, bz, px, pz, behind)
 	local dx, dz = bx - ax, bz - az
 	local len = math.sqrt(dx * dx + dz * dz)
@@ -2846,7 +2743,7 @@ local function placeHead(h, sx, sz)
 	local len = math.abs(bx - sx) + math.abs(bz - sz)
 	local ux, uz = 0, 0
 	if len > 1e-6 then ux, uz = (bx - sx) / len, (bz - sz) / len end
-	-- ujung depan dilebihkan agar sudut tersambung; ujung belakang tidak
+
 	local T = h.t or PATH_T
 	local cx, cz = (sx + bx + ux * T / 2) / 2, (sz + bz + uz * T / 2) / 2
 	local wide, tall = T, T
@@ -2869,7 +2766,6 @@ local function trim(h, root)
 	placeHead(h, sx, sz)
 end
 
--- menggambar satu rute (minimap + lantai); mengembalikan segmen pertama
 local function drawRoute(pts, mapLayer, folder, mapColor, partColor, lift, thick)
 	local head
 	for i = 1, #pts - 1 do
@@ -2926,12 +2822,11 @@ local function toggleMark()
 	S.marks[idx] = { frame = frame, part = part }
 end
 
--- ===== susul pemain lain di labirin (jalur kuning, terpisah dari jalur utama biru) =====
 local CHASE_T, CHASE_EXTRA = 3, 28
-local chaseMark = pip(world, 0, 0, 11, OPT.ChaseColor, true) -- posisi pemain yang disusul di minimap
+local chaseMark = pip(world, 0, 0, 11, OPT.ChaseColor, true)
 chaseMark.ZIndex = 8
 chaseMark.Visible = false
-local refreshChaseUi -- diisi di bagian GUI
+local refreshChaseUi
 
 local function playerName(p)
 	return (p.DisplayName ~= nil and p.DisplayName ~= "") and p.DisplayName or p.Name
@@ -2944,7 +2839,6 @@ local function setStatusExtra(extra)
 	statusBar.Size = UDim2.fromOffset(mapPx, STATUS_H - 2 + extra)
 end
 
--- pemain lain yang sedang berada di dalam labirin (sel terbaca oleh Rules.cellAt)
 local function playersInMaze()
 	local out = {}
 	for _, p in ipairs(Players:GetPlayers()) do
@@ -2968,7 +2862,6 @@ local function clearChasePath()
 	S.chaseHead, S.chasePts, S.chaseKey = nil, nil, nil
 end
 
--- ketuk: MATI -> pemain 1 -> pemain 2 -> ... -> MATI (hanya pemain yang sedang di labirin)
 local function chaseCycle()
 	local list = S.chaseList or {}
 	local idx = 0
@@ -3031,7 +2924,7 @@ local function syncBeacons()
 	end
 end
 
-local playerViews = {} -- [Player] = { dot, gui, label }
+local playerViews = {}
 local function dropPlayerView(p)
 	local v = playerViews[p]
 	if v then
@@ -3058,8 +2951,6 @@ local function syncPlayers(list, root)
 	end
 end
 
--- ===== pocong: folder Workspace.MazePocong (modul Pocongs), posisi = part "Root". Hanya dibaca. =====
--- Game melepas model dari folder bila pocong lebih jauh dari Cfg.POCONG_NEAR stud.
 local function stepPocongs(root)
 	local folder = Workspace:FindFirstChild("MazePocong")
 	local nearest
@@ -3088,11 +2979,10 @@ local function stepPocongs(root)
 	S.nearestPocong = opt.pocong and nearest or nil
 end
 
--- ===== bola: folder Workspace.MazeOrbs (modul Orbs), nama model "Orb" / judul spirit =====
 local ORB_KIND = { Orb = 0 }
 for i, def in ipairs(Cfg.SPIRITS) do ORB_KIND[def.title] = i end
 local function readOrbs()
-	-- beberapa detik setelah shift, model ronde lama bisa masih ada
+
 	if Workspace:GetServerTimeNow() - S.round * Cfg.ROUND < 5 then return end
 	local folder = Workspace:FindFirstChild("MazeOrbs")
 	if not folder then return end
@@ -3120,7 +3010,6 @@ local function resetKnowledge()
 	clearWalls()
 end
 
--- paket yang sama bisa datang lewat hook dan remote; menerapkannya dua kali tidak mengubah apa pun
 local function applyPacket(msg)
 	local fine = true
 	for i, cell in ipairs(msg.cells) do
@@ -3146,7 +3035,7 @@ local function onBuffer(buf)
 	checkRound()
 	local msg = Brain.readPacket(buf, S.round)
 	if not msg then
-		-- server bisa mengirim ronde berikutnya sebelum jam shift: simpan dulu
+
 		local early = Brain.readPacket(buf, S.round + 1)
 		if early and #S.early < 64 then S.early[#S.early + 1] = early end
 		return early ~= nil
@@ -3158,7 +3047,6 @@ local function onBuffer(buf)
 	return true
 end
 
--- jalur resmi dari server (trail/guide): sel berurutan = bukaan pasti
 local function onServerPath(round, cells)
 	checkRound()
 	if round ~= S.round or type(cells) ~= "table" then return end
@@ -3170,7 +3058,7 @@ local function onServerPath(round, cells)
 			if math.abs(ax - bx) + math.abs(ay - by) == 1 then Brain.setEdge(S.map, a, b, true, true) end
 		end
 	end
-	-- ujung jalur server = arah EXIT; dipakai sebagai tujuan selama bola belum terlihat
+
 	local last = cells[#cells]
 	if type(last) == "number" and last >= 1 and last <= SIZE * SIZE and last % 1 == 0 then
 		S.hint = last
@@ -3230,7 +3118,6 @@ local function listenRemote(r)
 	end)
 end
 
--- cadangan utama bila script dijalankan di tengah permainan: ambil tabel peta yang sudah dipegang game
 local function findContainer()
 	if not getgc then return end
 	S.scans += 1
@@ -3262,7 +3149,6 @@ local function readContainer()
 	end
 end
 
--- jejak: pindah ke sel tetangga = tidak ada dinding di antaranya
 local function sampleWalker(p, pos)
 	local cx, cy = Rules.cellAt(pos)
 	local height = pos.Y - O.Y
@@ -3302,7 +3188,7 @@ local function applyThird(on)
 	elseif thirdSaved then
 		lp.CameraMinZoomDistance = thirdSaved.min
 		lp.CameraMaxZoomDistance = thirdSaved.max
-		-- jangan kembalikan ke LockFirstPerson yang disimpan saat di dalam labirin
+
 		lp.CameraMode = (thirdSaved.mode == Enum.CameraMode.LockFirstPerson) and Enum.CameraMode.Classic or thirdSaved.mode
 		thirdSaved = nil
 	end
@@ -3366,7 +3252,7 @@ end
 local function forceRoute()
 	S.planKey, S.keep = nil, nil
 end
--- sakelar utama: mati = tidak ada minimap, jalur, maupun penanda. Peta yang sudah dipelajari tetap disimpan.
+
 local function setNav(on)
 	if on then
 		forceRoute()
@@ -3478,7 +3364,6 @@ diagBox = UI.status(diagCard, 96)
 diagBox.Text = "Tekan tombol saat di dalam labirin bila ada yang tidak muncul."
 refreshTargetButton()
 
--- ===== loop: peta (cepat), sel/jalur/status (sedang) =====
 local function hintText(pts, root)
 	if not pts or #pts < 2 then return "" end
 	local a, b = pts[1], pts[2]
@@ -3491,7 +3376,7 @@ local function hintText(pts, root)
 	local len = math.sqrt(look.X * look.X + look.Z * look.Z)
 	if len < 1e-3 then return "" end
 	local lx, lz = look.X / len, look.Z / len
-	local ang = math.deg(math.atan2(lx * sy - lz * sx, lx * sx + lz * sy)) -- + = kanan (Z ke selatan)
+	local ang = math.deg(math.atan2(lx * sy - lz * sx, lx * sx + lz * sy))
 	local dir
 	if math.abs(ang) <= 30 then dir = "LURUS"
 	elseif ang > 30 and ang <= 150 then dir = "belok KANAN"
@@ -3502,7 +3387,7 @@ end
 
 local function chaseStep(root, myIdx)
 	S.chaseList = playersInMaze()
-	if S.chase and S.chase.Parent == nil then S.chase = nil end -- pemain keluar dari game
+	if S.chase and S.chase.Parent == nil then S.chase = nil end
 	local lines = {}
 	S.chaseLines = lines
 	local dist = myIdx and Brain.flood(S.map, myIdx)
@@ -3604,7 +3489,7 @@ local function medium()
 	end
 	chaseStep(root, myIdx)
 	syncPlayers(S.chaseList, root)
-	-- status
+
 	local lines = {}
 	local plan = S.plan
 	if viaHint and #plan.path > 1 then
@@ -3633,7 +3518,6 @@ local function medium()
 	statusBar.Text = table.concat(lines, "\n")
 end
 
--- ===== sambungan dipasang sejak awal agar paket tidak terlewat walau navigasi belum dinyalakan =====
 clearWalls()
 S.round = nowRound()
 safe("hook", hookService)
@@ -3669,7 +3553,7 @@ cleanup = function()
 	S.alive = false
 	for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
 	for _, h in ipairs(hooked) do
-		-- kembalikan hanya bila belum ditimpa pihak lain
+
 		if rawget(service, h.name) == h.mine then service[h.name] = h.orig end
 	end
 	pcall(applyThird, false)
@@ -3682,11 +3566,8 @@ env.MazeNavCleanup = cleanup
 return true
 end
 
--- ===================================================================
 -- FITUR HUNTING (khusus Premium/Owner)
--- ESP hewan, aim assist kamera dengan prediksi gerak, prioritas bidik
--- (crosshair / hewan termahal), crosshair, dan hitbox besar bawaan.
--- ===================================================================
+
 local function startHunting(UI, page)
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
@@ -3695,13 +3576,11 @@ local UIS = game:GetService("UserInputService")
 local lp = Players.LocalPlayer
 local env = (getgenv and getgenv()) or _G
 
--- ===== gerbang role: untuk selain Premium/Owner, modul Hunting TIDAK PERNAH dibangun =====
 if Role.tier ~= "Premium" and Role.tier ~= "Owner" then
 	UI.lockNotice(page, "HUNTING TERKUNCI")
 	return true
 end
 
--- bersihkan instance lama (modul ini dan script Hunting terpisah versi sebelumnya)
 if env.HuntCleanup then pcall(env.HuntCleanup) end
 if env.RitmadaHunt and env.RitmadaHunt.unload then pcall(env.RitmadaHunt.unload) end
 
@@ -3709,22 +3588,22 @@ local Theme = UI.theme
 local camera = workspace.CurrentCamera
 
 -- ===================== pengaturan tetap =====================
-local HITBOX_SCALE = 8.0 -- selalu aktif; 1.0 = mati. Hanya mengubah ukuran kotak hit di data game sisi klien.
-local AIM_FOV = 60 -- derajat (lebar penuh kerucut bidik); hewan di luar kerucut ini tidak pernah dipilih
+local HITBOX_SCALE = 8.0
+local AIM_FOV = 60
 local CFG = {
 	espOn = false, espMaxDist = 600,
 	aimOn = false,
-	priority = "crosshair", -- "crosshair" = terdekat ke crosshair, "price" = hewan termahal di dalam kerucut bidik
+	priority = "crosshair",
 	onlyWhileAiming = true,
-	aimPower = 1.0, -- hanya dipakai bila garis busur game tidak terbaca (asumsi lemparan penuh)
-	aimAlpha = 1.0, -- 1 = langsung pasang (tidak mewarisi goyangan kamera game)
-	stabilize = true, -- titik awal lemparan diperkirakan dari badan karakter, lalu dihaluskan
-	useBias = true, -- pakai selisih titik awal yang diukur dari lemparan asli Anda
+	aimPower = 1.0,
+	aimAlpha = 1.0,
+	stabilize = true,
+	useBias = true,
 	lead = 0.0,
 }
 
 -- ===================== data game =====================
--- Salinan nilai dari Hunting.luau; hanya dipakai bila require() gagal.
+
 local FALLBACK = {
 	SPECIES = {
 		{ id = "Quail", name = "Quail", hp = 1, loot = "QuailFeather", walk = 3, run = 20, color = Color3.fromRGB(176, 140, 96) },
@@ -3790,8 +3669,6 @@ end
 -- ===================== matematika murni =====================
 local function lerp(a, b, t) return a + (b - a) * math.clamp(t, 0, 1) end
 
--- Solusi balistik busur rendah. Posisi proyektil = o + dir*speed*t - (0, g*t^2/2, 0) (bentuk sama dengan ShotRules.arc).
--- Hewan dianggap bergerak lurus: target + vel*(t + lead). Mengembalikan arahLuncur, waktuTerbang, titikCegat atau nil.
 local function solveArc(o, target, vel, speed, g, lead)
 	lead = lead or 0
 	local t = (target - o).Magnitude / speed
@@ -3817,7 +3694,6 @@ local function solveArc(o, target, vel, speed, g, lead)
 	return Vector3.new(hx / hm * math.cos(theta), math.sin(theta), hz / hm * math.cos(theta)), t, p
 end
 
--- arah bidik (yang harus diikuti sinar crosshair) <-> arah luncur (ShotRules.launch menambah derajat lift)
 local function withLift(aim, liftDeg)
 	local hm = math.sqrt(aim.X * aim.X + aim.Z * aim.Z)
 	if hm < 1e-6 then return aim end
@@ -3927,7 +3803,6 @@ local function addCandidate(inst)
 	makeEsp(tr)
 end
 
--- kecepatan dari sampel posisi selama `win` detik terakhir
 local function velOver(s, now, win)
 	local a = s[1]
 	for i = 1, #s do
@@ -3950,20 +3825,20 @@ local function updateTrack(tr, now)
 	if vL and vS then
 		local ml, ms = vL.Magnitude, vS.Magnitude
 		if ml > 0.5 and ms > 0.5 then
-			-- arah baru saja berubah (> ~20 derajat): pakai jendela pendek agar lead ikut berbelok
+
 			if vL:Dot(vS) / (ml * ms) < 0.94 then v = vS end
 		elseif ms < 0.5 and ml > 0.5 then
-			v = Vector3.zero -- baru berhenti
+			v = Vector3.zero
 		end
 	end
-	v = Vector3.new(v.X, 0, v.Z) -- hewan mengikuti tanah; kecepatan vertikal tidak diekstrapolasi
+	v = Vector3.new(v.X, 0, v.Z)
 	local sp = v.Magnitude
 	if sp < 0.6 then
 		v = Vector3.zero
 	else
 		local run = tr.spec.run or 20
 		if sp > run * 1.6 + 3 then
-			v = Vector3.zero -- sampel teleport / respawn
+			v = Vector3.zero
 		else
 			for _, c in ipairs({ tr.spec.walk, tr.spec.run }) do
 				if c and math.abs(sp - c) < 0.2 * c then v = v.Unit * c break end
@@ -3975,7 +3850,7 @@ end
 
 -- ===================== perkiraan titik awal lemparan =====================
 local yawCF, smoothRel = CFrame.new(), nil
-local originBias = nil -- selisih (ruang-kamera) yang diukur dari lemparan asli
+local originBias = nil
 local lastOrigin = nil
 
 local function estimateOrigin(cf)
@@ -4006,9 +3881,7 @@ local function handleOrigin()
 end
 
 -- ===================== crosshair =====================
--- Titik layar tempat game menembakkan sinar bidik (Throw.luau: ViewportPointToRay(X/2, Y*cross)); cross = crossFirst
--- di first person, crossThird selain itu. Mode first person dinilai dari JARAK ZOOM kamera ke fokusnya (bukan jarak
--- ke kepala yang ikut naik-turun saat melompat) dengan histeresis, supaya crosshair tidak bergeser saat karakter lompat.
+
 local firstPerson = false
 local function crosshairY()
 	local cam = workspace.CurrentCamera
@@ -4077,10 +3950,7 @@ local function hideLock()
 end
 
 -- ===================== pemilihan target =====================
--- cands: { tr, ang, price, aim, info } -- sudah di dalam kerucut dan terjangkau.
--- crosshair: terdekat ke crosshair; berpindah hanya bila hewan lain jelas lebih dekat.
--- price: hewan termahal di dalam kerucut (seri -> terdekat); berpindah hanya ke hewan yang LEBIH mahal.
--- Di kedua mode, target yang sedang terkunci dipertahankan minimal 0,35 detik.
+
 local function choose(cands, now)
 	local lockedC
 	for _, c in ipairs(cands) do
@@ -4106,11 +3976,9 @@ local function choose(cands, now)
 end
 
 -- ===================== bidik =====================
--- Metode utama: baca garis busur bawaan game dengan membungkus ShotRules.arc (titik awal, kecepatan, gravitasi),
--- pelajari hubungan arah kamera -> arah luncur game, lalu putar kamera agar garis game itu melewati posisi hewan.
--- Cadangan (garis tidak terbaca): hitung lemparan dari data senjata dan bidik kamera langsung.
-local captured = nil -- busur preview terakhir dari game: { o, v, g, t }
-local capCtx = nil -- konteks filter, hanya terisi saat senjata busur sedang dibidik
+
+local captured = nil
+local capCtx = nil
 
 local function computeAim(origin, tr, w, speed, g)
 	if w.kind == "ray" then
@@ -4123,13 +3991,10 @@ local function computeAim(origin, tr, w, speed, g)
 	return withoutLift(launch, w.lift), p, { launch = launch, T = t }
 end
 
--- cadangan: kamera yang sinar crosshair-nya mengikuti arah d
 local function cameraForAim(camPos, d)
 	return CFrame.new(camPos) * CFrame.lookAt(Vector3.zero, d).Rotation
 end
 
--- Kamera yang membuat arah luncur game sama dengan `launch`, diberi arah luncur game dalam ruang-kamera `lloc`
--- (bebas roll: pengurangan yaw/pitch, tepat bila lloc tidak punya komponen menyamping).
 local function cameraForLaunch(camPos, launch, lloc)
 	local pT = math.asin(math.clamp(launch.Y, -1, 1))
 	local yT = math.atan2(-launch.X, -launch.Z)
@@ -4155,7 +4020,6 @@ local function aimGateOpen()
 	return #UIS:GetMouseButtonsPressed() > 0
 end
 
--- pilih target SEBELUM membidik: hewan terpilih diberi garis merah, dan tetap jadi kunci saat mulai membidik
 local function preselect(nm)
 	local w = D.WEAPONS[nm]
 	if type(w) ~= "table" or type(w.speed) ~= "table" or type(w.gravity) ~= "number" then return end
@@ -4206,7 +4070,7 @@ local function aimStep()
 		wasOpen = false
 		capCtx, captured, lastLock = nil, nil, nil
 		resetCalib()
-		estimateOrigin(cf) -- menjaga filter titik awal tetap hangat
+		estimateOrigin(cf)
 		if CFG.aimOn and arcWeapon and not open then
 			local okP = pcall(preselect, nm)
 			if not okP and not previewErr then
@@ -4237,7 +4101,6 @@ local function aimStep()
 		if not cap then setStatus("Garis busur game tidak terbaca: bidik memakai data senjata", true) end
 	end
 
-	-- pelajari hubungan arah luncur game dengan kamera, hanya dari frame yang tidak kita ubah
 	if cap and capAge < 0.15 and cap.t ~= calib.lastT and now - overrodeAt > 0.05 then
 		calib.lastT = cap.t
 		local v = cf:VectorToObjectSpace(cap.v.Unit)
@@ -4263,7 +4126,6 @@ local function aimStep()
 		end
 	end
 
-	-- kandidat di dalam kerucut bidik (hewan yang sedang terkunci boleh sedikit lebih lebar)
 	local half = math.rad(AIM_FOV / 2)
 	local cands = {}
 	for model, tr in pairs(tracks) do
@@ -4291,7 +4153,7 @@ local function aimStep()
 
 	local final
 	if cap and bestInfo then
-		if not calibReady then return end -- masih belajar hubungan kamera -> luncur: kamera dibiarkan
+		if not calibReady then return end
 		if lastLock and now - overrodeAt < 0.1 then
 			local err = math.deg(math.acos(math.clamp(cap.v.Unit:Dot(lastLock.launch), -1, 1)))
 			setStatus(("KUNCI: %s (%s) | v=%.0f | selisih busur %.1f°"):format(best.spec.name, fmtMoney(pick.price), speed, err))
@@ -4316,7 +4178,6 @@ local function trySet(t, k, v)
 	return false
 end
 
--- baca busur preview game
 local origArc
 if type(ShotRules) == "table" and type(ShotRules.arc) == "function" then
 	local orig = ShotRules.arc
@@ -4333,7 +4194,6 @@ if type(ShotRules) == "table" and type(ShotRules.arc) == "function" then
 	if ok then origArc = orig end
 end
 
--- ukur selisih titik awal lemparan asli (Service.throw / fire) dibanding perkiraan kita
 local hooked = {}
 local function onThrow(...)
 	local n = select("#", ...)
@@ -4363,7 +4223,6 @@ if type(Service) == "table" then
 	end
 end
 
--- hitbox besar bawaan: skala ukuran kotak hit per spesies di data game (sisi klien)
 local sizeOrig = {}
 if liveData and HITBOX_SCALE ~= 1 then
 	for _, sp in ipairs(D.SPECIES) do
@@ -4399,7 +4258,6 @@ statusBox.Text = "Siap. Nyalakan ESP dan Aim assist."
 for _, d in ipairs(workspace:GetDescendants()) do addCandidate(d) end
 conns[#conns + 1] = workspace.DescendantAdded:Connect(function(d) task.defer(addCandidate, d) end)
 
--- pembaruan jejak berjalan tepat sebelum langkah bidik agar keduanya melihat posisi hewan frame yang sama
 RunService:BindToRenderStep("JestHuntTrack", Enum.RenderPriority.Last.Value - 1, function()
 	local now = os.clock()
 	for model, tr in pairs(tracks) do
@@ -4441,7 +4299,6 @@ conns[#conns + 1] = RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
--- crosshair: tampil selama memegang tombak/ketapel, membidik atau tidak; posisi dihaluskan
 local crossYS
 conns[#conns + 1] = RunService.RenderStepped:Connect(function(dt)
 	if not cross then return end
@@ -4481,12 +4338,6 @@ end
 return true
 end
 
--- ===================================================================
--- TAG JESTHUB: logo melayang di atas kepala sesama pengguna script.
--- Klien Roblox tidak bisa saling melihat script, jadi tiap pengguna melapor
--- ke Firebase Realtime Database (PRESENCE_URL). Role orang lain TIDAK dibaca
--- dari database, melainkan dari whitelist, sehingga tidak bisa dipalsukan.
--- ===================================================================
 local function startTag(UI, page)
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -4495,10 +4346,10 @@ local lp = Players.LocalPlayer
 local env = (getgenv and getgenv()) or _G
 if env.JestTagCleanup then pcall(env.JestTagCleanup) end
 
-local READ_SECS = 1 -- jeda baca daftar: pengguna baru terdeteksi dalam kira-kira 1-2 detik
-local SEND_SECS = 2 -- jeda lapor posisi
-local HANG_SECS = 8 -- permintaan yang lebih lama dari ini tidak lagi ditunggu
-local EXPIRE_SECS = 15 -- laporan lebih tua dari ini dianggap sudah keluar
+local READ_SECS = 1
+local SEND_SECS = 2
+local HANG_SECS = 8
+local EXPIRE_SECS = 15
 local STYLE = {
 	Free = { text = "FREE", size = 36, ring = Color3.fromRGB(140, 145, 160), thick = 2, back = Color3.fromRGB(225, 227, 232) },
 	Basic = { text = "BASIC", size = 40, ring = Color3.fromRGB(190, 190, 190), thick = 2, back = Color3.fromRGB(245, 245, 245) },
@@ -4509,23 +4360,23 @@ local STYLE = {
 local send = (syn and syn.request) or (http and http.request) or request or http_request
 	or (fluxus and fluxus.request) or (krnl and krnl.request)
 local base = (string.gsub(PRESENCE_URL, "/+$", ""))
-if base == "" or not send then return true end -- URL kosong atau executor tanpa request()
+if base == "" or not send then return true end
 
 local alive = true
-local present = {} -- [userId] = { pos = Vector3 }
-local tags = {} -- [userId] = { gui, label, anchor, tier }
+local present = {}
+local tags = {}
 local room = base .. "/jesthub/" .. (game.JobId ~= "" and game.JobId or "studio")
 local mine = room .. "/" .. lp.UserId .. ".json"
 
-local holderGui = lp:WaitForChild("PlayerGui") -- BillboardGui hanya bisa diklik andal dari PlayerGui
+local holderGui = lp:WaitForChild("PlayerGui")
 local folder = Instance.new("Folder")
 folder.Name = "JestTagAnchors"
 folder.Parent = Workspace
 
-local function finite(n) -- koordinat
+local function finite(n)
 	return type(n) == "number" and n == n and math.abs(n) < 1e6
 end
-local function validTime(n) -- detik epoch Unix (sekitar 1,8 miliar), jadi batasnya beda dari koordinat
+local function validTime(n)
 	return type(n) == "number" and n > 0 and n < 1e11
 end
 local function rootOf(player)
@@ -4545,15 +4396,11 @@ local function call(method, url, body)
 	return res.Body or ""
 end
 
--- Hide Tag (semua role), disimpan sehingga bertahan setelah script dijalankan ulang.
--- Owner: posisi tidak dikirim sama sekali, jadi tersembunyi dari semua orang.
--- Selain Owner: posisi tetap dikirim dengan tanda h, supaya Owner masih bisa melihat.
 local hideFile = "jesthub_sembunyi_" .. lp.UserId .. ".txt"
 local hidden = false
 pcall(function() hidden = isfile(hideFile) and readfile(hideFile) == "1" end)
 if hidden and Role.tier == "Owner" then task.spawn(call, "DELETE", mine) end
 
--- Semua role: tidak menggambar logo orang lain di layar sendiri. Posisi sendiri tetap dikirim.
 local hideOthersFile = "jesthub_sembunyi_lain_" .. lp.UserId .. ".txt"
 local hideOthers = false
 pcall(function() hideOthers = isfile(hideOthersFile) and readfile(hideOthersFile) == "1" end)
@@ -4566,9 +4413,9 @@ local function teleportTo(userId)
 	local theirs = rootOf(target)
 	local goal
 	if theirs then
-		goal = theirs.CFrame * CFrame.new(0, 0, 3) -- tepat di belakangnya
+		goal = theirs.CFrame * CFrame.new(0, 0, 3)
 	else
-		goal = CFrame.new(info.pos + Vector3.new(0, 3, 0)) -- karakternya belum dimuat klien: pakai posisi laporan
+		goal = CFrame.new(info.pos + Vector3.new(0, 3, 0))
 		pcall(function() lp:RequestStreamAroundAsync(info.pos) end)
 	end
 	local ch = lp.Character
@@ -4581,9 +4428,6 @@ local function teleportTo(userId)
 	ch:PivotTo(goal)
 end
 
--- hiasan khusus Owner: aura, cincin berlawanan arah, bintang mengorbit, mahkota, dan teks berkilau.
--- Bagian di luar lingkaran logo adalah saudara tombol (bukan anaknya) agar aura bisa berada di belakang logo,
--- jadi masing-masing diberi gerak melayang yang sama dengan tombol.
 local GOLD, PINK, VIOLET = Color3.fromRGB(255, 214, 84), Color3.fromRGB(255, 58, 118), Color3.fromRGB(152, 86, 255)
 local function floating(inst, y)
 	inst.Position = UDim2.new(0.5, 0, 0, y)
@@ -4598,7 +4442,7 @@ local function circle(parent, y, size, zindex)
 	floating(f, y)
 	return f
 end
--- kilau bintang empat sudut dari dua batang yang meruncing: digambar, karena glyph bintang tampil kotak di Roblox
+
 local function sparkle(parent, at, size, color)
 	local star = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(at[1], at[2]), Size = UDim2.fromOffset(size, size),
@@ -4630,7 +4474,6 @@ local function ownerEffects(bb, btn, ringLine, text, size, top)
 	UI.fx.tween(aura, 0.9, { Size = UDim2.fromOffset(size + 36, size + 36), BackgroundTransparency = 0.88,
 		BackgroundColor3 = PINK }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 
-	-- cincin logo: emas, merah muda, ungu yang berputar
 	ringLine.Color = Color3.new(1, 1, 1)
 	local colors = make("UIGradient", { Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, GOLD), ColorSequenceKeypoint.new(0.33, PINK),
@@ -4638,7 +4481,6 @@ local function ownerEffects(bb, btn, ringLine, text, size, top)
 	}) }, ringLine)
 	UI.fx.tween(colors, 1.4, { Rotation = 360 }, Enum.EasingStyle.Linear, nil, -1)
 
-	-- cincin luar berupa dua busur komet yang berputar ke arah sebaliknya
 	local comet = stroke(circle(bb, center, size + 18, 3), Color3.new(1, 1, 1), 2)
 	local arc = make("UIGradient", {
 		Color = ColorSequence.new(GOLD, PINK),
@@ -4649,7 +4491,6 @@ local function ownerEffects(bb, btn, ringLine, text, size, top)
 	}, comet)
 	UI.fx.tween(arc, 1.9, { Rotation = -360 }, Enum.EasingStyle.Linear, nil, -1)
 
-	-- empat bintang mengorbit sambil berkelip
 	local orbit = circle(bb, center, size + 34, 4)
 	for i, at in ipairs({ { 0.5, 0 }, { 1, 0.5 }, { 0.5, 1 }, { 0, 0.5 } }) do
 		local big = i % 2 == 1
@@ -4669,7 +4510,7 @@ local function ownerEffects(bb, btn, ringLine, text, size, top)
 	text.TextColor3 = Color3.new(1, 1, 1)
 	UI.fx.shimmer(text, GOLD, PINK, 1.5)
 
-	task.spawn(function() -- denyut kedua, bergantian dengan denyut pertama
+	task.spawn(function()
 		task.wait(0.6)
 		if btn.Parent then UI.fx.halo(btn, VIOLET, size // 2, 1.2, 1.4) end
 	end)
@@ -4678,8 +4519,8 @@ end
 local lastTeleport = 0
 local function makeTag(userId, tier)
 	local st = STYLE[tier]
-	local top = tier == "Owner" and 34 or 14 -- Owner butuh ruang untuk mahkota
-	local drop = tier == "Owner" and 12 or 0 -- jarak teks agar bintang tidak menabraknya
+	local top = tier == "Owner" and 34 or 14
+	local drop = tier == "Owner" and 12 or 0
 	local bb = make("BillboardGui", {
 		Name = "JestTag", Size = UDim2.fromOffset(150, st.size + top + drop + 40), ZIndexBehavior = Enum.ZIndexBehavior.Sibling, AlwaysOnTop = true, Active = true,
 		LightInfluence = 0, MaxDistance = math.huge, ResetOnSpawn = false,
@@ -4694,7 +4535,7 @@ local function makeTag(userId, tier)
 	local ringLine = stroke(btn, st.ring, st.thick)
 	if tier ~= "Owner" then UI.fx.spinStroke(ringLine, st.ring, Color3.new(1, 1, 1), 2.6) end
 	if tier == "Premium" or tier == "Owner" then UI.fx.halo(btn, st.ring, st.size // 2, tier == "Owner" and 1.2 or 1.7, 1.4) end
-	UI.fx.tween(btn, 1.1, { Position = UDim2.new(0.5, 0, 0, top + 10) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true) -- melayang naik turun
+	UI.fx.tween(btn, 1.1, { Position = UDim2.new(0.5, 0, 0, top + 10) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 	UI.fx.pop(btn, 0.1, 0.5)
 	local img = make("ImageLabel", {
 		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = "", ScaleType = Enum.ScaleType.Fit,
@@ -4708,7 +4549,7 @@ local function makeTag(userId, tier)
 	}, bb)
 	if tier == "Owner" then ownerEffects(bb, btn, ringLine, text, st.size, top) end
 	btn.Activated:Connect(function()
-		if Role.tier == "Free" then return end -- teleport lewat Tag bukan fitur Free
+		if Role.tier == "Free" then return end
 		if os.clock() - lastTeleport < 1 then return end
 		lastTeleport = os.clock()
 		pcall(teleportTo, userId)
@@ -4731,9 +4572,9 @@ local function canSee(userId)
 	if not info or not player then return false end
 	local tier = Role.tierOf(player.Name)
 	if tier == "Blacklist" then return false end
-	-- Owner menembus Hide Tag role di bawahnya, tetapi tidak milik sesama Owner
+
 	if info.hidden and (Role.tier ~= "Owner" or tier == "Owner") then return false end
-	-- Hide Other's Tag milik role bawah tidak berlaku terhadap Owner
+
 	if hideOthers then return Role.tier ~= "Owner" and tier == "Owner" end
 	return true
 end
@@ -4757,7 +4598,7 @@ local function draw()
 				local root = rootOf(player)
 				local at = root
 				if not root then
-					-- karakter di luar jangkauan streaming: tempelkan logo di posisi yang dilaporkan
+
 					if not t.anchor then
 						t.anchor = make("Part", {
 							Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
@@ -4782,19 +4623,19 @@ local function report()
 	if not root or (flag and Role.tier == "Owner") then return end
 	local p = root.Position
 	call("PUT", mine, HttpService:JSONEncode({ t = Workspace:GetServerTimeNow(), x = p.X, y = p.Y, z = p.Z, h = flag or nil }))
-	if hidden ~= flag then -- sakelar berubah saat laporan ini masih terkirim
+	if hidden ~= flag then
 		if Role.tier ~= "Owner" then report()
 		elseif hidden then call("DELETE", mine) end
 	end
 end
 
-local newest = 0 -- nomor permintaan baca terakhir yang hasilnya dipakai
-local checkedFree = {} -- [userId] = kapan whitelist terakhir diperiksa ulang untuknya
+local newest = 0
+local checkedFree = {}
 local function sync(number)
 	local body = call("GET", room .. ".json")
 	if not body then return end
 	local data = HttpService:JSONDecode(body)
-	if not alive or number < newest then return end -- balasan lama yang datang terlambat
+	if not alive or number < newest then return end
 	newest = number
 	local now = Workspace:GetServerTimeNow()
 	local found, unknown = {}, false
@@ -4812,10 +4653,9 @@ local function sync(number)
 		end
 	end
 	present = found
-	if unknown then task.spawn(Role.refresh) end -- pelanggan yang baru ditambahkan ke whitelist
+	if unknown then task.spawn(Role.refresh) end
 end
 
--- kirim dan baca berjalan sendiri-sendiri; satu permintaan lambat tidak menahan yang lain
 local function every(secs, work)
 	task.spawn(function()
 		local busySince, number = nil, 0
@@ -4861,7 +4701,7 @@ env.JestTagCleanup = function()
 	alive = false
 	characterConn:Disconnect()
 	task.spawn(function()
-		task.wait(1) -- beri waktu laporan yang sedang terkirim, agar tidak menghidupkan data lagi
+		task.wait(1)
 		call("DELETE", mine)
 	end)
 	for userId in pairs(tags) do dropTag(userId) end
@@ -4871,12 +4711,8 @@ end
 return true
 end
 
--- ===================================================================
 -- MISC > GRAPHIC: LOW GRAPHIC
--- Semua perubahan disimpan nilai aslinya dan dipulihkan penuh saat dimatikan
--- atau saat hub ditutup. Efek hiasan buatan hub sendiri (folder MazeNav dan
--- JestTagAnchors di Workspace) dilewati supaya jalur labirin dan tag tidak rusak.
--- ===================================================================
+
 local function startGraphics(UI, page)
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
@@ -4884,9 +4720,9 @@ local RunService = game:GetService("RunService")
 local env = (getgenv and getgenv()) or _G
 if env.JestGfxCleanup then pcall(env.JestGfxCleanup) end
 
-local CHUNK = 400 -- objek diproses per bingkai saat memindai dunia
-local QUEUE_PER_FRAME = 150 -- objek baru (streaming) diproses per bingkai
--- properti tersembunyi: hanya bisa lewat gethiddenproperty/sethiddenproperty milik executor
+local CHUNK = 400
+local QUEUE_PER_FRAME = 150
+
 local HIDDEN = { Technology = true, Decoration = true }
 local SWITCH_OFF = {
 	Trail = true, Beam = true, Fire = true, Smoke = true, Sparkles = true,
@@ -4899,11 +4735,11 @@ local POST = {
 local HUB_ROOTS = { "MazeNav", "JestTagAnchors" }
 
 local alive, active = true, false
-local gen, scanId = 0, 0 -- naik setiap ON/OFF atau pindai ulang; pekerja lama berhenti sendiri
-local saved = setmetatable({}, { __mode = "k" }) -- [instans] = { [properti] = nilai asli }
-local guards = {} -- [instans] = { [properti] = { value, conn } }: properti yang dijaga agar tidak dikembalikan permainan
-local detached = {} -- SurfaceAppearance yang dilepas sementara
-local detachedParent = setmetatable({}, { __mode = "v" }) -- induk asli, lemah supaya part yang sudah hancur tidak tertahan
+local gen, scanId = 0, 0
+local saved = setmetatable({}, { __mode = "k" })
+local guards = {}
+local detached = {}
+local detachedParent = setmetatable({}, { __mode = "v" })
 local addedConns = {}
 local queue, qHead, qTail = {}, 1, 0
 local hide3d = false
@@ -4925,7 +4761,7 @@ local function writeProp(inst, prop, value)
 	end
 	return (pcall(setP, inst, prop, value))
 end
--- always = true: nilai asli dicatat walau sama (dipakai properti yang dijaga)
+
 local function setProp(inst, prop, value, always)
 	local okRead, cur = readProp(inst, prop)
 	if not okRead then return false end
@@ -4950,12 +4786,11 @@ local function restoreInst(inst)
 	for prop, value in pairs(rec) do writeProp(inst, prop, value) end
 end
 
--- ===== properti yang dijaga: kalau permainan mengubahnya lagi, dipaksa balik =====
 local function guard(inst, prop, value)
 	if not setProp(inst, prop, value, true) then return end
 	if HIDDEN[prop] then return end
 	local okRead, readback = readProp(inst, prop)
-	if okRead then value = readback end -- nilai float32 hasil baca, supaya pembanding tidak salah
+	if okRead then value = readback end
 	local g = guards[inst]
 	if not g then g = {}; guards[inst] = g end
 	local entry = g[prop]
@@ -4968,7 +4803,7 @@ local function guard(inst, prop, value)
 			local ok, cur = readProp(inst, prop)
 			if ok and cur ~= entry.value then
 				local rec = saved[inst]
-				if rec then rec[prop] = cur end -- permainan memilih nilai baru: itu yang dipulihkan nanti
+				if rec then rec[prop] = cur end
 				writeProp(inst, prop, entry.value)
 			end
 		end)
@@ -5007,7 +4842,7 @@ local function degrade(inst)
 	if cn == "ParticleEmitter" then
 		setProp(inst, "Enabled", false)
 		setProp(inst, "Rate", 0)
-		setProp(inst, "Lifetime", NumberRange.new(0)) -- :Emit() tetap dipanggil game, tapi partikel langsung mati
+		setProp(inst, "Lifetime", NumberRange.new(0))
 	elseif SWITCH_OFF[cn] then
 		setProp(inst, "Enabled", false)
 	elseif POST[cn] or cn == "Clouds" then
@@ -5050,13 +4885,13 @@ local function applyGlobals()
 	guard(Lighting, "EnvironmentDiffuseScale", 0)
 	guard(Lighting, "EnvironmentSpecularScale", 0)
 	guard(Lighting, "FogEnd", 1e9)
-	guard(Lighting, "Technology", Enum.Technology.Compatibility) -- tingkat pencahayaan terendah; butuh sethiddenproperty, kalau tidak ada dilewati
+	guard(Lighting, "Technology", Enum.Technology.Compatibility)
 	local terrain = Workspace:FindFirstChildOfClass("Terrain")
 	if terrain then
 		guard(terrain, "WaterWaveSize", 0)
 		guard(terrain, "WaterWaveSpeed", 0)
 		guard(terrain, "WaterReflectance", 0)
-		guard(terrain, "Decoration", false) -- rumput terrain; butuh sethiddenproperty
+		guard(terrain, "Decoration", false)
 	end
 end
 local function setQuality(on)
@@ -5075,7 +4910,6 @@ local function apply3d()
 	pcall(function() RunService:Set3dRenderingEnabled(not hide3d) end)
 end
 
--- ===== pemindaian dunia (dipecah per bingkai supaya tidak membekukan game) =====
 local function scanWorld(myGen, myScan)
 	for _, inst in ipairs(Lighting:GetDescendants()) do pcall(degrade, inst) end
 	local list = Workspace:GetDescendants()
@@ -5109,7 +4943,7 @@ end
 local function maintainLoop(myGen)
 	while alive and active and gen == myGen do
 		task.wait(2)
-		if alive and active and gen == myGen then setQuality(true) end -- mode kualitas otomatis bisa menaikkannya lagi
+		if alive and active and gen == myGen then setQuality(true) end
 	end
 end
 
@@ -5143,7 +4977,7 @@ local function turnOff()
 		local list = {}
 		for inst in pairs(saved) do list[#list + 1] = inst end
 		for i = 1, #list do
-			if gen ~= myGen then return end -- dinyalakan lagi di tengah jalan: sisanya tetap tercatat
+			if gen ~= myGen then return end
 			restoreInst(list[i])
 			if i % CHUNK == 0 then task.wait() end
 		end
@@ -5176,11 +5010,8 @@ end
 return true
 end
 
--- ===================================================================
 -- FITUR DIVING
--- ESP Finds, Auto Collect, Auto Napas untuk semua role.
--- Auto Favorit dan Auto Jual khusus Premium/Owner.
--- ===================================================================
+
 local function startDiving(UI, page)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -5207,10 +5038,10 @@ local Config = load("Shared", "Data", "Diving")
 local FindRules = load("Shared", "Modules", "FindRules")
 local DivingRules = load("Shared", "Modules", "DivingRules")
 
-local SURFACE_SPEED = 45 -- stud/detik saat naik mengambil napas
-local COLLECT_AIR_LIMIT = 5 -- detik sisa udara sebelum pulang ke checkpoint
-local SELL_DEPTH = math.min(10, Config.SELLER_REACH - 6) -- stud di bawah Bang Juned
-local MAX_HIGHLIGHTS = 20 -- Roblox membatasi jumlah Highlight yang tampil bersamaan
+local SURFACE_SPEED = 45
+local COLLECT_AIR_LIMIT = 5
+local SELL_DEPTH = math.min(10, Config.SELLER_REACH - 6)
+local MAX_HIGHLIGHTS = 20
 
 local State = {
 	alive = true, esp = false, collect = false, favorite = false, sell = false,
@@ -5222,7 +5053,7 @@ local sellerPos, checkpoint
 local moving = false
 
 local function track(c) table.insert(connections, c) return c end
--- tanpa kotak log di tab; print dibungkam oleh hub, sama seperti pesan Auto Pancing
+
 local function status(text) print("[Diving] " .. text) end
 
 local function parts()
@@ -5399,7 +5230,7 @@ local function createVisual(pos, color)
 	local board = make("BillboardGui", {
 		Adornee = anchor, AlwaysOnTop = true, Size = UDim2.fromOffset(90, 14), StudsOffset = Vector3.new(0, 1.5, 0),
 	}, anchor)
-	-- Teks kecil tanpa kotak; UIScale mengecilkannya saat kita menjauh
+
 	local label = make("TextLabel", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBold,
@@ -5437,7 +5268,7 @@ local function setHighlight(visual, inst, color, on)
 	elseif visual.highlight then
 		visual.highlight.Enabled = false
 	end
-	-- Titik penanda hanya dipakai bila objek tidak bisa di-highlight
+
 	visual.marker.Visible = not (visual.highlight and visual.highlight.Enabled)
 end
 
@@ -5515,7 +5346,6 @@ local function airLeft()
 	return nil
 end
 
--- Checkpoint = posisi terakhir berdiri di darat (bukan di dalam danau)
 track(RunService.Heartbeat:Connect(function()
 	local _, hum, root = parts()
 	if moving or not root or airLeft() then return end
@@ -5604,7 +5434,6 @@ local function sellDue()
 	return false
 end
 
--- Pengambilan berhenti begitu target jual tercapai, supaya jual didahulukan
 local function canContinue()
 	return State.alive and State.collect and not needAir() and not sellDue()
 end
@@ -5623,7 +5452,7 @@ local function bagCount()
 end
 
 local function tryPickup(goal, spotPos, before)
-	-- Beri waktu server menerima posisi baru sebelum menahan prompt
+
 	if not stay(goal, 0.6) then return false, "batal" end
 	if bagCount() > before then return true end
 
@@ -5656,7 +5485,6 @@ end
 
 local lastPickPos, lastPickAt
 
--- Hanya memindahkan bila kita masih di air, agar tidak mengganggu saat berjalan di darat
 local function returnToCheckpoint(message)
 	local _, _, root = parts()
 	if not root then return end
@@ -5687,13 +5515,12 @@ local function collectOne()
 	for attempt = 1, 3 do
 		if attempt > 1 then
 			status(string.format("Mengulang %s (%d/3)", tostring(name), attempt))
-			-- Teleport ulang: naik sebentar lalu kembali agar prompt muncul lagi
+
 			if not stay(goal + Vector3.new(0, 14, 0), 0.4) then why = "batal" break end
 		end
 		ok, why = tryPickup(goal, s.pos, before)
 		if ok or why == "batal" then break end
 
-		-- Aturan jarak server (Config.PICK_CHECK): bila ditolak, tunggu jeda yang wajar
 		if why == "ditolak" and lastPickPos then
 			local check = Config.PICK_CHECK
 			local travel = math.max(0, (s.pos - lastPickPos).Magnitude - 2 * check.reach) / check.under
@@ -5746,8 +5573,6 @@ end
 local function sellNow(manual)
 	local function wanted() return State.alive and (manual or State.sell) end
 
-	-- Gim membatalkan tanda favorit yang tidak dikonfirmasi server setelah 5 detik,
-	-- jadi status favorit baru dipercaya 8 detik setelah pengiriman terakhir.
 	if protecting() then
 		local started = os.clock()
 		repeat
@@ -5813,7 +5638,6 @@ local function toggle(card, text, key)
 	UI.toggle(card, text, function() return State[key] end, function() State[key] = not State[key] end)
 end
 
--- selected = tabel (pilihan ganda); single = nama kunci State (pilihan tunggal)
 local function dropdown(card, title, options, selected, single)
 	local head = UI.place(card, UI.rawButton(nil, "", UDim2.new(1, 0, 0, 34), "plain"))
 	local list = UI.place(card, make("Frame", {
@@ -5864,7 +5688,6 @@ toggle(collectCard, "Auto collect", "collect")
 dropdown(collectCard, "Ambil", Config.GROUPS, State.collectRarity)
 dropdown(collectCard, "Prioritas", { "Rarity", "Harga" }, nil, "priority")
 
--- ===== gerbang role: untuk Basic, kontrol Auto Favorit & Auto Jual TIDAK PERNAH dibangun =====
 if locked then
 	UI.lockNotice(page, "FAVORIT & JUAL TERKUNCI")
 else
@@ -5918,7 +5741,6 @@ task.spawn(function()
 	end
 end)
 
--- Napas, favorit, jual, dan ambil berjalan berurutan agar tidak saling bentrok
 task.spawn(function()
 	while State.alive do
 		local ok, err = pcall(function()
@@ -5935,7 +5757,7 @@ task.spawn(function()
 				sellNow(true)
 				return
 			end
-			-- Jual didahulukan: selama target tercapai, Auto Collect menunggu sampai terjual
+
 			if sellDue() then
 				if not sellNow(false) then task.wait(3) end
 				return
@@ -5953,9 +5775,8 @@ end)
 return true
 end
 
--- ===================================================================
 -- MULAI DAN PENUTUPAN
--- ===================================================================
+
 env.JestHubCleanup = function()
 	if not UI.alive then return end
 	UI.alive = false
@@ -5972,11 +5793,6 @@ env.JestHubCleanup = function()
 end
 env.CipowHubCleanup = env.JestHubCleanup -- alias lama, kalau ada script lain yang masih memanggilnya
 
--- satu fitur gagal dimuat tidak mematikan fitur lain
--- ===================================================================
--- ADD ROLE (khusus Owner): menulis role ke Firebase. Yang menentukan boleh
--- tidaknya menulis adalah aturan database (UID admin), bukan tab ini.
--- ===================================================================
 local function startRoleAdmin(UI, page)
 local HttpService = game:GetService("HttpService")
 local lp = game:GetService("Players").LocalPlayer
@@ -6002,7 +5818,7 @@ local function input(card, hint, secret)
 		Font = Enum.Font.GothamMedium, ClearTextOnFocus = false,
 	}, nil))
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, box)
-	if secret then -- TextBox Roblox tidak punya mode password
+	if secret then
 		box.TextTransparency = 1
 		local dots = make("TextLabel", {
 			Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.text,
@@ -6038,7 +5854,7 @@ local function request(method, url, body)
 	return res.Body or ""
 end
 
-local function run(work) -- satu permintaan dalam satu waktu
+local function run(work)
 	if busy then return end
 	busy = true
 	task.spawn(function()
@@ -6065,7 +5881,7 @@ end
 
 local nameBox
 
-local function setRole(tier) -- tier nil = hapus dari daftar (jadi Free)
+local function setRole(tier)
 	run(function()
 		local name = string.match(nameBox.Text, "^%s*(.-)%s*$")
 		if #name < 3 or #name > 20 or not string.match(name, "^[%w_]+$") then
@@ -6110,7 +5926,7 @@ local function start(name, page, fn, ...)
 	UI.loading = (UI.loading or 0) + 1
 	local ok, result = pcall(fn, UI, page, ...)
 	UI.loading -= 1
-	if not UI.alive then -- hub ditutup saat fitur masih memuat
+	if not UI.alive then
 		if env.FishAutoCleanup then pcall(env.FishAutoCleanup) end
 		if env.MazeNavCleanup then pcall(env.MazeNavCleanup) end
 		if env.HuntCleanup then pcall(env.HuntCleanup) end
@@ -6125,9 +5941,9 @@ local function start(name, page, fn, ...)
 	local card = UI.card(page, name .. " GAGAL DIMUAT")
 	UI.status(card, 70).Text = why
 end
--- ===== tab Profil: ringan, tidak menyentuh logika pancing/labirin/jual apa pun =====
+
 local function startProfile(UI, page)
-	-- ===== kartu avatar: foto profil bawaan Roblox + nama + pill role =====
+
 	local avatarCard = UI.card(page, nil)
 	local avatarRow = UI.place(avatarCard, make("Frame", {
 		Size = UDim2.new(1, 0, 0, 76), BackgroundTransparency = 1,
@@ -6137,12 +5953,9 @@ local function startProfile(UI, page)
 		Position = UDim2.fromOffset(0, 2), Size = UDim2.fromOffset(72, 72),
 		BackgroundColor3 = Theme.cream, Image = "", ScaleType = Enum.ScaleType.Fit,
 	}, avatarRow)
-	corner(avatarImg, 36) -- bulat penuh, diameter = tinggi/lebar
+	corner(avatarImg, 36)
 	stroke(avatarImg, Theme.yellowDeep, 2)
-	-- CATATAN KEBENARAN: Players:GetUserThumbnailAsync dengan ThumbnailType.HeadShot
-	-- adalah API resmi Roblox untuk foto avatar; ukuran "Size180x180" umum dipakai
-	-- tapi belum saya verifikasi lolos tanpa error di eksekutor Delta spesifik ini.
-	-- Dibungkus pcall: kalau gagal, lingkaran tetap kosong (krem), tidak error ke GUI lain.
+
 	task.spawn(function()
 		local ok, content, isReady = pcall(function()
 			return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size180x180)
@@ -6173,7 +5986,6 @@ local function startProfile(UI, page)
 	FX.pop(rolePill, 0.4, 0.6)
 	if not Role.limited then FX.shimmer(rolePill, Color3.fromRGB(225, 225, 225), Color3.new(1, 1, 1), 1.8) end
 
-	-- ===== kartu akun: info lain + catatan whitelist + watermark =====
 	local card = UI.card(page, "AKUN")
 	local function row(labelText, valueText, valueColor)
 		local r = UI.place(card, make("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = Theme.cream, BorderSizePixel = 0 }, nil))
@@ -6187,10 +5999,6 @@ local function startProfile(UI, page)
 		return v
 	end
 
-	-- CATATAN KEBENARAN: GetCountryRegionForPlayerAsync didokumentasikan Roblox
-	-- sebagai API untuk script SERVER. Saya belum verifikasi apakah Delta
-	-- mengizinkan pemanggilan ini dari sisi klien/executor; kalau gagal,
-	-- fallback di bawah ini yang tampil, bukan data yang dipaksakan/dikarang.
 	local countryVal = row("Negara", "Memuat...")
 	task.spawn(function()
 		local ok, region = pcall(function()
@@ -6213,7 +6021,7 @@ end
 task.spawn(start, "MANCING", fishPage, startFishing)
 task.spawn(start, "LABIRIN", mazePage, startMaze)
 task.spawn(start, "HUNTING", huntPage, startHunting)
--- Free hanya Auto Pancing: modul Diving dan Low Graphic tidak pernah dijalankan.
+
 if Role.tier == "Free" then
 	UI.lockTab(divePage)
 	UI.lockNotice(divePage, "DIVING TERKUNCI")
@@ -6226,13 +6034,12 @@ task.spawn(start, "PROFIL", profilePage, startProfile)
 task.spawn(start, "TAG", tagSub, startTag)
 if rolePage then task.spawn(start, "ADD ROLE", rolePage, startRoleAdmin) end
 
--- role berubah: tutup hub lama (satu jalur cleanup) lalu bangun ulang dengan role baru
 function Role.onChange(tier)
-	if not UI.alive then return end -- hub sudah ditutup pengguna: jangan dibuka lagi
-	-- tunggu modul selesai memuat, supaya modul lama tidak menutup milik hub baru
+	if not UI.alive then return end
+
 	local deadline = os.clock() + 60
 	while (UI.loading or 0) > 0 do
-		if os.clock() > deadline then return end -- dicoba lagi pada pemeriksaan berikutnya
+		if os.clock() > deadline then return end
 		task.wait(0.2)
 	end
 	if not UI.alive then return end
